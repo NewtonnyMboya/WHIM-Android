@@ -38,7 +38,7 @@
   }
 
   function createWhimCloudSync(options) {
-    if (!options || !options.projectUrl || !options.workspaceId || typeof options.getAccessToken !== "function") {
+    if (!options || !options.projectUrl || !options.anonKey || !options.workspaceId || typeof options.getAccessToken !== "function") {
       throw new Error("projectUrl, workspaceId and getAccessToken are required");
     }
 
@@ -118,7 +118,7 @@
             currentRevision: error.currentRevision || (error.latest && error.latest.revision),
             error
           });
-        } else if (typeof navigator !== "undefined" && !navigator.onLine) {
+        } else if ((typeof navigator !== "undefined" && !navigator.onLine) || error instanceof TypeError) {
           await queueOperation("readwrite", workspaceId, item);
           return { queued: true, revision };
         }
