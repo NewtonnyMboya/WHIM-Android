@@ -1,0 +1,36 @@
+name: WHIM Security Analysis
+
+on:
+  push:
+    branches:
+      - main
+      - fix/android-auth-deep-link
+      - feat/secure-upload-screen
+  pull_request:
+    branches:
+      - main
+      - fix/android-auth-deep-link
+  schedule:
+    - cron: "23 3 * * 1"
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  analyze:
+    name: Analyze JavaScript and workflow security
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          build-mode: none
+
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@v3
