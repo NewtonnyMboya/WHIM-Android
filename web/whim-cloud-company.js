@@ -36,7 +36,21 @@
     const password = $("input", { type: "password", required: "required", minlength: "10", maxlength: "128", placeholder: "Password (10+ characters)", "aria-label": "Cloud account password", autocomplete: "current-password" });
     const signIn = $("button", { type: "submit", className: "btn" }, "Sign in");
     const signUp = $("button", { type: "button", className: "btn secondary" }, "Create cloud account");
-    authForm.append(email, password, signIn, signUp);
+    const forgotPassword = $("button", { type: "button", className: "btn secondary" }, "Forgot password?");
+    authForm.append(email, password, signIn, signUp, forgotPassword);
+
+    const recoveryPanel = $("section", { className: "whim-password-recovery", "aria-label": "Change WHIM password" });
+    recoveryPanel.style.cssText = "margin:14px 0;padding:14px;border:1px solid var(--line,#dfe5ee);border-radius:10px";
+    const recoveryHeading = $("h3", {}, "Choose a new WHIM password");
+    const recoveryHelp = $("p", { className: "muted" }, "Enter a new password of at least 10 characters, then confirm it.");
+    const recoveryForm = $("form", { autocomplete: "new-password" });
+    recoveryForm.style.cssText = "display:flex;flex-direction:column;gap:8px";
+    const newPassword = $("input", { type: "password", required: "required", minlength: "10", maxlength: "128", placeholder: "New password (10+ characters)", autocomplete: "new-password", "aria-label": "New password" });
+    const confirmPassword = $("input", { type: "password", required: "required", minlength: "10", maxlength: "128", placeholder: "Confirm new password", autocomplete: "new-password", "aria-label": "Confirm new password" });
+    const savePassword = $("button", { type: "submit", className: "btn" }, "Save new password");
+    const cancelRecovery = $("button", { type: "button", className: "btn secondary" }, "Back to sign in");
+    recoveryForm.append(newPassword, confirmPassword, savePassword, cancelRecovery);
+    recoveryPanel.append(recoveryHeading, recoveryHelp, recoveryForm);
 
     const account = $("div");
     const companyForm = $("form");
@@ -67,7 +81,8 @@
     uploadForm.append(fileInput, uploadButton, uploadStatus, uploadList);
     uploadPanel.append(uploadHeading, uploadHelp, uploadForm);
     account.append(companyForm, companySelect, refreshButton, signOut, staffHost, uploadPanel);
-    section.append(heading, intro, status, authForm, account);
+    section.append(heading, intro, status, authForm, recoveryPanel, account);
+    recoveryPanel.hidden = true;
     host.appendChild(section);
 
     const supabase = window.supabase.createClient(PROJECT_URL, PUBLISHABLE_KEY);
@@ -78,6 +93,25 @@
     };
     let staffPanel = null;
     let companies = [];
+    let isPasswordRecovery = false;
+
+    function showPasswordRecovery() {
+      isPasswordRecovery = true;
+      authForm.hidden = true;
+      account.hidden = true;
+      recoveryPanel.hidden = false;
+      say("Recovery link verified. Set your new password below.");
+      newPassword.focus();
+    }
+
+    function leavePasswordRecovery() {
+      isPasswordRecovery = false;
+      recoveryPanel.hidden = true;
+      newPassword.value = "";
+      confirmPassword.value = "";
+      const cleanUrl = window.location.pathname + window.location.search.replace(/([?&])whim-recovery=1(&|$)/, (match, before, after) => before === "?" && after ? "?" : (after ? "&" : "")) + window.location.hash;
+      window.history.replaceState({}, "", cleanUrl);
+    }
 
     function say(message, error = false) {
       status.textContent = message || "";
@@ -115,9 +149,10 @@
     async function refresh() {
       const { data } = await supabase.auth.getSession();
       const session = data.session;
-      authForm.hidden = Boolean(session);
-      account.hidden = !session;
-      uploadPanel.hidden = !session;
+      authForm.hidden = Boolean(session) || isPasswordRecovery;
+      account.hidden = !session || isPasswordRecovery;
+      uploadPanel.hidden = !session || isPasswordRecovery;
+      recoveryPanel.hidden = !isPasswordRecovery;
       if (!session) {
         clearStaff();
         companies = [];
@@ -151,6 +186,45 @@
       } catch (error) { say(error.message || "Cloud sign-in failed.", true); }
       finally { signIn.disabled = signUp.disabled = false; }
     });
+    forgotPassword.addEventListener("click", async () => {
+      const address = email.value.trim();
+      if (!address) { say("Enter your account email first, then choose Forgot password.", true); email.focus(); return; }
+      if (!/^https?:$/.test(window.location.protocol)) {
+        say("Password reset must be requested from the hosted WHIM sign-in page, not a local APK asset page.", true);
+        return;
+      }
+      forgotPassword.disabled = true;
+      try {
+        const redirectTo = window.location.origin + window.location.pathname + "?whim-recovery=1";
+        const { error } = await supabase.auth.resetPasswordForEmail(address, { redirectTo });
+        if (error) throw error;
+        say("If this email belongs to a WHIM account, a password reset link has been sent. Open it on this device and choose your new password here.");
+      } catch (error) { say(error.message || "Could not request a password reset.", true); }
+      finally { forgotPassword.disabled = false; }
+    });
+
+    recoveryForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (newPassword.value.length < 10) { say("Use at least 10 characters for the new password.", true); return; }
+      if (newPassword.value !== confirmPassword.value) { say("The two passwords do not match.", true); confirmPassword.focus(); return; }
+      savePassword.disabled = true;
+      try {
+        const { error } = await supabase.auth.updateUser({ password: newPassword.value });
+        if (error) throw error;
+        leavePasswordRecovery();
+        password.value = "";
+        say("Your WHIM password has been changed successfully. You can now sign in with the new password.");
+        await supabase.auth.signOut();
+        await refresh();
+      } catch (error) { say(error.message || "Password update failed. Request a fresh reset link and try again.", true); }
+      finally { savePassword.disabled = false; }
+    });
+    cancelRecovery.addEventListener("click", async () => {
+      leavePasswordRecovery();
+      await supabase.auth.signOut();
+      await refresh();
+    });
+
     signUp.addEventListener("click", async () => {
       signUp.disabled = true;
       try {
@@ -256,8 +330,18 @@
         say("Invitation accepted. Your company membership is active.");
       } catch (error) { say(error.message || "Invitation could not be accepted.", true); }
     }
+    supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        showPasswordRecovery();
+        return;
+      }
+      Promise.resolve().then(() => refresh()).catch((e) => say(e.message, true));
+    });
     await refresh();
-    supabase.auth.onAuthStateChange(() => { refresh().catch((e) => say(e.message, true)); });
+    if (new URLSearchParams(window.location.search).get("whim-recovery") === "1") {
+      const { data: recoverySession } = await supabase.auth.getSession();
+      if (recoverySession.session) showPasswordRecovery();
+    }
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => start().catch((e) => console.error("WHIM cloud access:", e)));
