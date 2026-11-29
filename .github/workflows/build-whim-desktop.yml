@@ -10,7 +10,7 @@ on:
       - ".github/workflows/build-whim-desktop.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -76,3 +76,42 @@ jobs:
           path: desktop/dist/*
           if-no-files-found: error
           retention-days: 30
+
+  publish-release:
+    name: Publish stable desktop download assets
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all platform installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: WHIM-Desktop-*
+          path: release-input
+          merge-multiple: false
+
+      - name: Normalize installer filenames
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          win="$(find release-input/WHIM-Desktop-Windows -type f -iname '*.exe' -print -quit)"
+          mac="$(find release-input/WHIM-Desktop-macOS -type f -iname '*.dmg' -print -quit)"
+          appimage="$(find release-input/WHIM-Desktop-Linux -type f -iname '*.AppImage' -print -quit)"
+          deb="$(find release-input/WHIM-Desktop-Linux -type f -iname '*.deb' -print -quit)"
+          test -n "$win" && test -n "$mac" && test -n "$appimage" && test -n "$deb"
+          cp "$win" release-assets/WHIM-2.3.1-Windows-Setup.exe
+          cp "$mac" release-assets/WHIM-2.3.1-macOS.dmg
+          cp "$appimage" release-assets/WHIM-2.3.1-Linux.AppImage
+          cp "$deb" release-assets/WHIM-2.3.1-Linux.deb
+          ls -lh release-assets
+
+      - name: Publish or update desktop release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-latest
+          name: WHIM Desktop Installers (Latest)
+          prerelease: true
+          make_latest: false
+          files: release-assets/*
+          fail_on_unmatched_files: true
+          overwrite_files: true
