@@ -223,6 +223,36 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  if (action === "set_role") {
+    const targetUserId = typeof body.user_id === "string" ? body.user_id : "";
+    const role = body.role === "admin" ? "admin" : body.role === "staff" ? "staff" : "";
+    if (!targetUserId) return reply(400, { error: "user_id is required" });
+    if (!role) return reply(400, { error: "role must be admin or staff" });
+    if (actor.role !== "owner" && role !== "staff") {
+      return reply(403, { error: "Only the workspace owner can assign administrator access" });
+    }
+    const { data: target, error: targetError } = await admin
+      .from("whim_workspace_members")
+      .select("role, status")
+      .eq("workspace_id", workspaceId)
+      .eq("user_id", targetUserId)
+      .maybeSingle();
+    if (targetError || !target) return reply(404, { error: "Workspace member not found" });
+    if (target.role === "owner" || targetUserId === authData.user.id) {
+      return reply(403, { error: "The owner and your own account role cannot be changed here" });
+    }
+    if (actor.role !== "owner" && target.role === "admin") {
+      return reply(403, { error: "Only the workspace owner can change an administrator role" });
+    }
+    const { error: updateError } = await admin
+      .from("whim_workspace_members")
+      .update({ role })
+      .eq("workspace_id", workspaceId)
+      .eq("user_id", targetUserId);
+    if (updateError) return reply(500, { error: "Could not update workspace member role" });
+    return reply(200, { success: true, user_id: targetUserId, role, status: target.status });
+  }
+
   if (action === "revoke") {
     const targetUserId = typeof body.user_id === "string" ? body.user_id : "";
     if (!targetUserId) return reply(400, { error: "user_id is required" });
@@ -259,5 +289,5 @@ Deno.serve(async (req: Request) => {
     return reply(200, { success: true, status: "revoked" });
   }
 
-  return reply(400, { error: "Unsupported action. Use list_members, invite, accept, or revoke." });
+  return reply(400, { error: "Unsupported action. Use list_members, invite, accept, set_role, or revoke." });
 });
