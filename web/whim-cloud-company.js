@@ -172,7 +172,8 @@
         await client.acceptInvitation({ workspaceId: inviteWorkspace, inviteToken });
         params.delete("workspace_id");
         params.delete("invite_token");
-        const clean = window.location.pathname + (params.size ? "?" + params.toString() : "") + window.location.hash;
+        const remainingQuery = params.toString();
+        const clean = window.location.pathname + (remainingQuery ? "?" + remainingQuery : "") + window.location.hash;
         window.history.replaceState({}, "", clean);
         say("Invitation accepted. Your company membership is active.");
       } catch (error) { say(error.message || "Invitation could not be accepted.", true); }
