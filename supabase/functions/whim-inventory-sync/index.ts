@@ -91,16 +91,28 @@ Deno.serve(async (req: Request) => {
   });
 
   if (saveError) {
-    if (saveError.message?.toLowerCase().includes("revision")) {
-      const { data: latest } = await admin
-        .from("whim_inventory_state")
-        .select("state, revision, updated_at")
-        .eq("workspace_id", workspaceId)
-        .maybeSingle();
-      return json(409, { error: "Inventory changed on another device", conflict: true, latest });
-    }
     return json(500, { error: "Could not save shared inventory" });
   }
 
-  return json(200, { success: true, workspace_id: workspaceId, result: saved });
+  const outcome = Array.isArray(saved) ? saved[0] : saved;
+  if (!outcome?.saved) {
+    const { data: latest } = await admin
+      .from("whim_inventory_state")
+      .select("state, revision, updated_at")
+      .eq("workspace_id", workspaceId)
+      .maybeSingle();
+    return json(409, {
+      error: "Inventory changed on another device",
+      conflict: true,
+      current_revision: outcome?.current_revision ?? latest?.revision,
+      latest,
+    });
+  }
+
+  return json(200, {
+    success: true,
+    workspace_id: workspaceId,
+    saved: true,
+    revision: outcome.current_revision,
+  });
 });
