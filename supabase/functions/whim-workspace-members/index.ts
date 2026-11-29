@@ -79,6 +79,24 @@ Deno.serve(async (req: Request) => {
     return reply(403, { error: "Workspace owner or administrator access required" });
   }
 
+  if (action === "list_members") {
+    const { data: rows, error: membersError } = await admin
+      .from("whim_workspace_members")
+      .select("workspace_id, user_id, role, status, created_at")
+      .eq("workspace_id", workspaceId)
+      .order("created_at", { ascending: true });
+    if (membersError) return reply(500, { error: "Could not load workspace members" });
+    const members = await Promise.all((rows ?? []).map(async (member) => {
+      const { data: account } = await admin.auth.admin.getUserById(member.user_id);
+      return {
+        ...member,
+        email: account.user?.email ?? null,
+        last_sign_in_at: account.user?.last_sign_in_at ?? null,
+      };
+    }));
+    return reply(200, { success: true, workspace_id: workspaceId, members });
+  }
+
   if (action === "invite") {
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const role = body.role === "admin" ? "admin" : body.role === "staff" ? "staff" : "";
