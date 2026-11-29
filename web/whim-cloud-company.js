@@ -212,7 +212,8 @@
         const bucket = supabase.storage.from("whim-secure-uploads");
         for (const file of files) {
           const extension = (file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 10) || "bin";
-          const path = userData.user.id + "/" + crypto.randomUUID() + "." + extension;
+          const randomPart = window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : (Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
+          const path = userData.user.id + "/" + randomPart + "." + extension;
           uploadStatus.textContent = "Uploading " + file.name + "…";
           const { error } = await bucket.upload(path, file, {
             cacheControl: "0",
