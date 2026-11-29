@@ -146,8 +146,17 @@ jobs:
             echo "::error::Missing Android signing secrets. Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, and ANDROID_KEY_PASSWORD in repository Actions secrets."
             exit 1
           fi
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/whim-release.jks"
+          # GitHub secret pastes can contain line breaks or stray clipboard characters.
+          # Keep only the Base64 alphabet, then decode and validate the keystore itself.
+          CLEAN_KEYSTORE_BASE64="$(printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -cd 'A-Za-z0-9+/=')"
+          if [ -z "$CLEAN_KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 contains no valid Base64 data."
+            exit 1
+          fi
+          printf '%s' "$CLEAN_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/whim-release.jks"
           test -s "$RUNNER_TEMP/whim-release.jks"
+          keytool -list -keystore "$RUNNER_TEMP/whim-release.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias whim-release >/dev/null
+          echo "Android release keystore decoded and alias validated."
           echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/whim-release.jks" >> "$GITHUB_ENV"
           echo "ANDROID_KEY_ALIAS=whim-release" >> "$GITHUB_ENV"
 
