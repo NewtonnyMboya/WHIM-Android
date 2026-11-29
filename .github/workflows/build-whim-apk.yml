@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - fix/android-auth-deep-link
     paths:
       - '.github/workflows/build-whim-apk.yml'
       - 'WHIM_Android_Project_v2_3_Browser_Compatibility.zip'
@@ -12,6 +13,8 @@ on:
       - 'app.html'
       - 'web/**'
       - 'gst-logo.jpg'
+      - 'AndroidManifest.xml'
+      - 'MainActivity.java'
 
 permissions:
   contents: read
@@ -78,6 +81,19 @@ jobs:
           echo "Detected Android project: $PROJECT_DIR"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "APK_RELATIVE_PATH=$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
+
+      - name: Apply current repository Android auth callback implementation
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp AndroidManifest.xml "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          ACTIVITY_FILE="$(find "$PROJECT_DIR/app/src/main" -type f -name MainActivity.java -print -quit)"
+          if [ -z "$ACTIVITY_FILE" ]; then
+            echo "::error::MainActivity.java was not found in the extracted Android project."
+            exit 1
+          fi
+          cp MainActivity.java "$ACTIVITY_FILE"
+          echo "Applied the repository Android manifest and deep-link callback handler."
 
       - name: Install current WHIM application into Android assets
         shell: bash
