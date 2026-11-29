@@ -3,6 +3,8 @@
   "version": "2.3.1",
   "private": true,
   "description": "WHIM Warehouse Inventory Manager desktop wrapper",
+  "homepage": "https://whim-android-downloads-19fnfd.v2.appdeploy.ai/",
+  "author": "WHIM Team",
   "main": "main.cjs",
   "scripts": {
     "dist:win": "electron-builder --win nsis",
@@ -43,7 +45,8 @@
     "linux": {
       "target": ["AppImage", "deb"],
       "category": "Office",
-      "maintainer": "WHIM"
+      "maintainer": "WHIM Team",
+      "synopsis": "Warehouse inventory management"
     }
   }
 }
