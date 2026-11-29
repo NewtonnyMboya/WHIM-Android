@@ -935,7 +935,7 @@ function applyMaterialScanResult(i){
  supabaseClient.auth.onAuthStateChange(async(event)=>{
   if(event==='SIGNED_OUT'){document.body.classList.add('auth-locked');$('authGate').style.display='flex';window.whimWorkspace=null;showMode(false)}
   if(event==='PASSWORD_RECOVERY'){
-   $('authForm').style.display='none';$('resetPanel').style.display='block';$('authTitle').textContent='Choose a new password';$('authSubtitle').textContent='Enter and confirm your new password.';$('resetCodeWrap').style.display='block';$('resetCode').parentElement.style.display='none';$('resetNotice').textContent='Your recovery link is verified.';
+   $('authForm').style.display='none';$('resetPanel').style.display='block';$('authTitle').textContent='Choose a new password';$('authSubtitle').textContent='Enter and confirm your new password.';$('resetCodeWrap').style.display='block';$('resetCode').previousElementSibling.style.display='none';$('resetCode').style.display='none';$('resetNotice').textContent='Your recovery link is verified.';
   }
  });
  window.logoutWarehouseUser=async function(){if(!confirm('Log out of WHIM?'))return;await supabaseClient.auth.signOut()};
