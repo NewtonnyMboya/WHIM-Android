@@ -48,7 +48,25 @@
     const refreshButton = $("button", { type: "button", className: "btn secondary" }, "Refresh companies");
     const signOut = $("button", { type: "button", className: "btn secondary" }, "Sign out of cloud");
     const staffHost = $("div");
-    account.append(companyForm, companySelect, refreshButton, signOut, staffHost);
+    const uploadPanel = $("section", { className: "whim-secure-upload", "aria-label": "Secure file uploads" });
+    uploadPanel.style.cssText = "margin-top:18px;padding:14px;border:1px solid var(--line,#dfe5ee);border-radius:10px";
+    const uploadHeading = $("h3", {}, "WHIM Secure Upload");
+    const uploadHelp = $("p", { className: "muted" },
+      "Private uploads for your signed-in WHIM account. Accepted: images, PDF, DOCX, XLSX, CSV, TXT and ZIP. Maximum 20 MB per file.");
+    const uploadForm = $("form", { enctype: "multipart/form-data" });
+    uploadForm.style.cssText = "display:flex;flex-direction:column;gap:10px";
+    const fileInput = $("input", {
+      type: "file",
+      multiple: "multiple",
+      accept: "image/jpeg,image/png,image/webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,text/csv,application/zip"
+    });
+    fileInput.setAttribute("aria-label", "Choose files to upload");
+    const uploadButton = $("button", { type: "submit", className: "btn" }, "Upload selected files securely");
+    const uploadStatus = $("p", { role: "status", "aria-live": "polite" });
+    const uploadList = $("ul", { "aria-label": "Uploaded files" });
+    uploadForm.append(fileInput, uploadButton, uploadStatus, uploadList);
+    uploadPanel.append(uploadHeading, uploadHelp, uploadForm);
+    account.append(companyForm, companySelect, refreshButton, signOut, staffHost, uploadPanel);
     section.append(heading, intro, status, authForm, account);
     host.appendChild(section);
 
@@ -99,6 +117,7 @@
       const session = data.session;
       authForm.hidden = Boolean(session);
       account.hidden = !session;
+      uploadPanel.hidden = !session;
       if (!session) {
         clearStaff();
         companies = [];
@@ -159,6 +178,59 @@
         await mountSelectedCompany();
       } catch (error) { say(error.message || "Could not create company.", true); }
       finally { createCompany.disabled = false; }
+    });
+    uploadForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const files = Array.from(fileInput.files || []);
+      if (!files.length) {
+        uploadStatus.textContent = "Choose at least one file first.";
+        return;
+      }
+      const allowed = new Set([
+        "image/jpeg", "image/png", "image/webp", "application/pdf",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "text/plain", "text/csv", "application/zip"
+      ]);
+      const maxBytes = 20 * 1024 * 1024;
+      const invalid = files.find((file) => !allowed.has(file.type) || file.size > maxBytes || file.size === 0);
+      if (invalid) {
+        uploadStatus.textContent = invalid.size > maxBytes
+          ? invalid.name + " exceeds the 20 MB per-file limit."
+          : "Unsupported or empty file: " + invalid.name;
+        return;
+      }
+      uploadButton.disabled = true;
+      fileInput.disabled = true;
+      uploadStatus.textContent = "Securing upload area…";
+      try {
+        const { data: userData, error: userError } = await supabase.auth.getUser();
+        if (userError || !userData.user) throw userError || new Error("Sign in again to upload files.");
+        const setup = await supabase.functions.invoke("whim-secure-upload-setup");
+        if (setup.error) throw setup.error;
+        if (!setup.data || !setup.data.success) throw new Error(setup.data?.error || "Secure upload storage is not ready.");
+        const bucket = supabase.storage.from("whim-secure-uploads");
+        for (const file of files) {
+          const extension = (file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 10) || "bin";
+          const path = userData.user.id + "/" + crypto.randomUUID() + "." + extension;
+          uploadStatus.textContent = "Uploading " + file.name + "…";
+          const { error } = await bucket.upload(path, file, {
+            cacheControl: "0",
+            contentType: file.type,
+            upsert: false
+          });
+          if (error) throw error;
+          uploadList.appendChild($("li", {}, file.name + " — uploaded privately"));
+        }
+        uploadStatus.textContent = files.length + " file(s) uploaded to your private WHIM storage.";
+        fileInput.value = "";
+      } catch (error) {
+        uploadStatus.textContent = error.message || "Upload failed. Please try again.";
+        uploadStatus.style.color = "var(--red,#dc2626)";
+      } finally {
+        uploadButton.disabled = false;
+        fileInput.disabled = false;
+      }
     });
     companySelect.addEventListener("change", () => mountSelectedCompany().catch((e) => say(e.message, true)));
     refreshButton.addEventListener("click", () => refresh().catch((e) => say(e.message, true)));
