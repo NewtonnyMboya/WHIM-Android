@@ -54,6 +54,10 @@
 
     const supabase = window.supabase.createClient(PROJECT_URL, PUBLISHABLE_KEY);
     const client = window.createWhimCompanyClient(supabase);
+    window.whimCloudCompanyContext = {
+      getSupabase: () => supabase,
+      getActiveCompany: () => selectedCompany()
+    };
     let staffPanel = null;
     let companies = [];
 
@@ -88,6 +92,7 @@
           "You are a staff member of this company. Inventory access is controlled by your company membership."));
       }
       say("Connected to " + company.name + " (" + company.role + ").");
+      window.dispatchEvent(new CustomEvent("whim:company-selected", { detail: { company } }));
     }
     async function refresh() {
       const { data } = await supabase.auth.getSession();
