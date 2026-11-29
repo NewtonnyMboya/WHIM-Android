@@ -8,6 +8,8 @@ on:
     paths:
       - '.github/workflows/build-whim-apk.yml'
       - 'WHIM_Android_Project_v2_3_Browser_Compatibility.zip'
+      - 'index.html'
+      - 'gst-logo.jpg'
 
 permissions:
   contents: read
@@ -74,6 +76,18 @@ jobs:
           echo "Detected Android project: $PROJECT_DIR"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "APK_RELATIVE_PATH=$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
+
+      - name: Install current WHIM application into Android assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$PROJECT_DIR/app/src/main/assets"
+          cp index.html "$PROJECT_DIR/app/src/main/assets/index.html"
+          if [ -f gst-logo.jpg ]; then
+            cp gst-logo.jpg "$PROJECT_DIR/app/src/main/assets/gst-logo.jpg"
+          fi
+          test -s "$PROJECT_DIR/app/src/main/assets/index.html"
+          echo "Packaged current repository index.html into the Android WebView assets."
 
       - name: Build debug APK
         run: |
