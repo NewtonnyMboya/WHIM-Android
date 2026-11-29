@@ -53,23 +53,38 @@ jobs:
         working-directory: desktop
         run: npm install --no-audit --no-fund
 
+      - name: Audit production dependencies
+        working-directory: desktop
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Build platform installer
         working-directory: desktop
         run: npm run ${{ matrix.command }}
 
-      - name: Verify installer artifacts exist
+      - name: Verify installer and update metadata
         shell: bash
         working-directory: desktop
         run: |
           set -euo pipefail
           test -d dist
           find dist -maxdepth 1 -type f -printf '%f %s bytes\n' 2>/dev/null || ls -lh dist
-          if [ -z "$(find dist -maxdepth 1 -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' \) -print -quit)" ]; then
-            echo "No expected desktop installer was produced." >&2
-            exit 1
-          fi
+          case "${{ matrix.platform }}" in
+            Windows)
+              test -n "$(find dist -maxdepth 1 -type f -iname '*.exe' -print -quit)"
+              test -s dist/latest.yml
+              ;;
+            macOS)
+              test -n "$(find dist -maxdepth 1 -type f -iname '*.dmg' -print -quit)"
+              test -s dist/latest-mac.yml
+              ;;
+            Linux)
+              test -n "$(find dist -maxdepth 1 -type f -iname '*.AppImage' -print -quit)"
+              test -n "$(find dist -maxdepth 1 -type f -iname '*.deb' -print -quit)"
+              test -s dist/latest-linux.yml
+              ;;
+          esac
 
-      - name: Upload desktop installers
+      - name: Upload desktop installers and update metadata
         uses: actions/upload-artifact@v4
         with:
           name: WHIM-Desktop-${{ matrix.platform }}
@@ -78,7 +93,7 @@ jobs:
           retention-days: 30
 
   publish-release:
-    name: Publish stable desktop download assets
+    name: Publish stable desktop update release
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -89,29 +104,31 @@ jobs:
           path: release-input
           merge-multiple: false
 
-      - name: Normalize installer filenames
+      - name: Verify and collect update packages
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          win="$(find release-input/WHIM-Desktop-Windows -type f -iname '*.exe' -print -quit)"
-          mac="$(find release-input/WHIM-Desktop-macOS -type f -iname '*.dmg' -print -quit)"
-          appimage="$(find release-input/WHIM-Desktop-Linux -type f -iname '*.AppImage' -print -quit)"
-          deb="$(find release-input/WHIM-Desktop-Linux -type f -iname '*.deb' -print -quit)"
-          test -n "$win" && test -n "$mac" && test -n "$appimage" && test -n "$deb"
-          cp "$win" release-assets/WHIM-2.3.1-Windows-Setup.exe
-          cp "$mac" release-assets/WHIM-2.3.1-macOS.dmg
-          cp "$appimage" release-assets/WHIM-2.3.1-Linux.AppImage
-          cp "$deb" release-assets/WHIM-2.3.1-Linux.deb
+          for platform in Windows macOS Linux; do
+            test -d "release-input/WHIM-Desktop-$platform"
+            find "release-input/WHIM-Desktop-$platform" -maxdepth 1 -type f -exec cp {} release-assets/ \;
+          done
+          test -n "$(find release-assets -maxdepth 1 -type f -iname '*.exe' -print -quit)"
+          test -n "$(find release-assets -maxdepth 1 -type f -iname '*.dmg' -print -quit)"
+          test -n "$(find release-assets -maxdepth 1 -type f -iname '*.AppImage' -print -quit)"
+          test -n "$(find release-assets -maxdepth 1 -type f -iname '*.deb' -print -quit)"
+          test -s release-assets/latest.yml
+          test -s release-assets/latest-mac.yml
+          test -s release-assets/latest-linux.yml
           ls -lh release-assets
 
-      - name: Publish or update desktop release
+      - name: Publish or update stable desktop release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: desktop-latest
           name: WHIM Desktop Installers (Latest)
-          prerelease: true
-          make_latest: false
+          prerelease: false
+          make_latest: true
           files: release-assets/*
           fail_on_unmatched_files: true
           overwrite_files: true
