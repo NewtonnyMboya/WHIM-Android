@@ -938,7 +938,7 @@ function applyMaterialScanResult(i){
    const name=String(companyName||user.user_metadata?.company_name||'').trim();
    if(!name)throw new Error('This account has no active company membership. Ask the company owner to send a new invitation.');
    const {data:workspace,error:createError}=await supabaseClient
-    .from('whim_workspaces').insert({name,created_by:user.id}).select('id,name').single();
+    .rpc('whim_create_workspace',{p_name:name}).single();
    if(createError)throw createError;
    finishWorkspace({id:workspace.id,name:workspace.name,role:'owner'});
    return;
