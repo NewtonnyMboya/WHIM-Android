@@ -50,6 +50,8 @@ A browser-side adapter is available at `web/whim-cloud-sync.js`. It stores one p
 
 The adapter is an integration module; it is **not yet wired into the existing 2 MB `app.html` / `index.html` application bundle**. Keep the app's current local save path active until the integration and regression tests are complete.
 
+When `load()` finds a queued offline snapshot whose saved revision differs from the current cloud revision, it returns `conflict: true`, marks the queued snapshot as conflicted, and calls `onConflict`. Do not call `flush()` to force that snapshot through. Present a merge/reload decision, then use `resolveConflict(mergedState, currentRevision)` only after the user-approved merge.
+
 Example integration after the user has signed in with Supabase:
 
 ```js
