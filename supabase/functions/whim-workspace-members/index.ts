@@ -46,24 +46,26 @@ Deno.serve(async (req: Request) => {
   if (!workspaceId) return reply(400, { error: "workspace_id is required" });
 
   if (action === "accept") {
-    const { data: membership, error } = await admin
-      .from("whim_workspace_members")
-      .select("workspace_id, status")
-      .eq("workspace_id", workspaceId)
-      .eq("user_id", authData.user.id)
-      .maybeSingle();
-    if (error) return reply(500, { error: "Could not verify invitation" });
-    if (!membership || membership.status !== "invited") {
-      return reply(404, { error: "No pending invitation found for this account" });
+    const token = typeof body.invite_token === "string" ? body.invite_token : "";
+    if (!/^[A-Za-z0-9_-]{40,100}$/.test(token)) {
+      return reply(400, { error: "A valid invitation token is required" });
     }
-    const { error: updateError } = await admin
-      .from("whim_workspace_members")
-      .update({ status: "active" })
-      .eq("workspace_id", workspaceId)
-      .eq("user_id", authData.user.id)
-      .eq("status", "invited");
-    if (updateError) return reply(500, { error: "Could not activate membership" });
-    return reply(200, { success: true, workspace_id: workspaceId, status: "active" });
+    const email = (authData.user.email ?? "").trim().toLowerCase();
+    if (!email || !authData.user.email_confirmed_at) {
+      return reply(403, { error: "Verify the invited email address before accepting this invitation" });
+    }
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+    const tokenHash = "\\x" + Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    const { data: accepted, error: acceptError } = await admin.rpc("whim_accept_workspace_invitation", {
+      p_workspace_id: workspaceId,
+      p_user_id: authData.user.id,
+      p_email: email,
+      p_token_hash: tokenHash,
+    });
+    if (acceptError) return reply(500, { error: "Could not safely accept this invitation" });
+    const outcome = Array.isArray(accepted) ? accepted[0] : accepted;
+    if (!outcome?.accepted) return reply(404, { error: "Invitation is invalid, expired, revoked, or already used" });
+    return reply(200, { success: true, workspace_id: workspaceId, role: outcome.member_role, status: "active" });
   }
 
   const { data: actor, error: actorError } = await admin
@@ -80,7 +82,7 @@ Deno.serve(async (req: Request) => {
   if (action === "invite") {
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const role = body.role === "admin" ? "admin" : body.role === "staff" ? "staff" : "";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320) {
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 320) {
       return reply(400, { error: "A valid email address is required" });
     }
     if (!role) return reply(400, { error: "role must be admin or staff" });
@@ -88,6 +90,10 @@ Deno.serve(async (req: Request) => {
       return reply(403, { error: "Only the workspace owner can invite administrators" });
     }
 
+    const redirectBase = typeof body.redirect_to === "string" ? body.redirect_to : "";
+    if (!redirectBase || !/^https:\/\//i.test(redirectBase)) {
+      return reply(400, { error: "A verified HTTPS redirect_to URL is required" });
+    }
     const { data: workspace, error: workspaceError } = await admin
       .from("whim_workspaces")
       .select("name")
@@ -97,64 +103,106 @@ Deno.serve(async (req: Request) => {
 
     let existing = null;
     for (let page = 1; page <= 20; page++) {
-      const { data: userPage, error: lookupError } = await admin.auth.admin.listUsers({
-        page,
-        perPage: 1000,
-      });
+      const { data: userPage, error: lookupError } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
       if (lookupError) return reply(500, { error: "Could not check account status" });
       existing = userPage.users.find((u) => (u.email ?? "").toLowerCase() === email) ?? null;
       if (existing || userPage.users.length < 1000) break;
     }
     if (existing) {
-      const { data: existingMembership } = await admin
+      const { data: existingMembership, error: memberLookupError } = await admin
         .from("whim_workspace_members")
         .select("status")
         .eq("workspace_id", workspaceId)
         .eq("user_id", existing.id)
         .maybeSingle();
+      if (memberLookupError) return reply(500, { error: "Could not check existing membership" });
       if (existingMembership?.status === "active") {
         return reply(409, { error: "This account is already an active workspace member" });
       }
       if (existingMembership?.status === "invited") {
         return reply(409, { error: "An invitation is already pending for this account" });
       }
-      const { error: emailError } = await admin.auth.signInWithOtp({
-        email,
-        options: {
-          shouldCreateUser: false,
-          ...(typeof body.redirect_to === "string" ? { emailRedirectTo: body.redirect_to } : {}),
-        },
-      });
-      if (emailError) return reply(400, { error: "Could not send the account activation email" });
+    }
+
+    const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
+    const inviteToken = Array.from(tokenBytes).map((b) => b.toString(16).padStart(2, "0")).join("");
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(inviteToken));
+    const tokenHash = "\\x" + Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    const inviteUrl = new URL(redirectBase);
+    inviteUrl.searchParams.set("workspace_id", workspaceId);
+    inviteUrl.searchParams.set("invite_token", inviteToken);
+
+    const { error: revokeOldError } = await admin
+      .from("whim_workspace_invitations")
+      .update({ revoked_at: new Date().toISOString() })
+      .eq("workspace_id", workspaceId)
+      .eq("email", email)
+      .is("accepted_at", null)
+      .is("revoked_at", null);
+    if (revokeOldError) return reply(500, { error: "Could not prepare a new invitation" });
+
+    const targetUserId = existing?.id ?? null;
+    if (targetUserId) {
       const { error: memberError } = await admin.from("whim_workspace_members").upsert({
-        workspace_id: workspaceId,
-        user_id: existing.id,
-        role,
-        status: "invited",
+        workspace_id: workspaceId, user_id: targetUserId, role, status: "invited",
       });
-      if (memberError) return reply(500, { error: "Activation email was sent, but workspace membership could not be recorded. Contact an administrator." });
-      return reply(200, { success: true, workspace: workspace.name, email, role, status: "invited", existing_account: true });
+      if (memberError) return reply(500, { error: "Could not prepare workspace membership" });
     }
 
-    const redirectTo = typeof body.redirect_to === "string" ? body.redirect_to : undefined;
-    const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
-      redirectTo,
-      data: { whim_workspace_id: workspaceId, whim_workspace_name: workspace.name, whim_workspace_role: role },
-    });
-    if (inviteError || !invited.user) {
-      return reply(400, { error: inviteError?.message ?? "Could not send invitation email" });
+    const { data: invitation, error: invitationError } = await admin
+      .from("whim_workspace_invitations")
+      .insert({
+        workspace_id: workspaceId,
+        email,
+        role,
+        token_hash: tokenHash,
+        invited_by: authData.user.id,
+        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      })
+      .select("id")
+      .single();
+    if (invitationError) return reply(500, { error: "Could not create secure invitation" });
+
+    let emailError = null;
+    if (existing) {
+      const sent = await admin.auth.signInWithOtp({
+        email,
+        options: { shouldCreateUser: false, emailRedirectTo: inviteUrl.toString() },
+      });
+      emailError = sent.error;
+    } else {
+      const sent = await admin.auth.admin.inviteUserByEmail(email, {
+        redirectTo: inviteUrl.toString(),
+        data: { whim_workspace_name: workspace.name },
+      });
+      emailError = sent.error;
+      if (!emailError && sent.data.user) {
+        const { error: memberError } = await admin.from("whim_workspace_members").upsert({
+          workspace_id: workspaceId, user_id: sent.data.user.id, role, status: "invited",
+        });
+        if (memberError) {
+          await admin.from("whim_workspace_invitations").update({ revoked_at: new Date().toISOString() }).eq("id", invitation.id);
+          return reply(500, { error: "Email sent but pending membership could not be recorded; issue a fresh invitation after resolving this error" });
+        }
+      }
+    }
+    if (emailError) {
+      await admin.from("whim_workspace_invitations").update({ revoked_at: new Date().toISOString() }).eq("id", invitation.id);
+      if (targetUserId) {
+        await admin.from("whim_workspace_members").update({ status: "revoked" })
+          .eq("workspace_id", workspaceId).eq("user_id", targetUserId).eq("status", "invited");
+      }
+      return reply(400, { error: "Could not send the invitation email. Check Supabase Auth email configuration." });
     }
 
-    const { error: memberError } = await admin.from("whim_workspace_members").upsert({
-      workspace_id: workspaceId,
-      user_id: invited.user.id,
+    return reply(200, {
+      success: true,
+      workspace: workspace.name,
+      email,
       role,
       status: "invited",
+      expires_in_days: 7,
     });
-    if (memberError) {
-      return reply(500, { error: "Invitation email was sent, but workspace membership could not be recorded. Contact an administrator." });
-    }
-    return reply(200, { success: true, workspace: workspace.name, email, role, status: "invited" });
   }
 
   if (action === "revoke") {
