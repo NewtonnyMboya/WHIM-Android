@@ -82,11 +82,35 @@
         queueOperation("readonly", workspaceId)
       ]);
       revision = Number(remote.revision || 0);
+
+      // A queued snapshot is safe to flush only if the cloud revision has
+      // not changed since that snapshot was queued. Never rebase it silently.
+      let hasConflict = Boolean(pending && Number(pending.revision) !== revision);
+      if (hasConflict && !pending.conflict) {
+        const conflicted = { ...pending, conflict: true };
+        await queueOperation("readwrite", workspaceId, conflicted);
+        if (typeof options.onConflict === "function") {
+          options.onConflict({
+            localState: pending.state,
+            cloudState: remote.state,
+            currentRevision: revision,
+            error: Object.assign(new Error("Cloud inventory changed while this device was offline"), {
+              code: "WHIM_CONFLICT",
+              latest: remote,
+              currentRevision: revision
+            })
+          });
+        }
+      } else if (pending && pending.conflict) {
+        hasConflict = true;
+      }
+
       return {
         state: pending ? pending.state : remote.state,
         cloudState: remote.state,
         revision,
         pending: Boolean(pending),
+        conflict: hasConflict,
         pendingSavedAt: pending ? pending.savedAt : null
       };
     }
