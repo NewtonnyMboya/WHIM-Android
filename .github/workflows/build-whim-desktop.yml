@@ -12,6 +12,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: whim-desktop-release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build ${{ matrix.platform }} installer
@@ -97,6 +101,20 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - name: Check out current branch head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Skip stale release builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "This run was superseded by a newer commit; refusing to publish stale installers."
+            exit 1
+          fi
+
       - name: Download all platform installers
         uses: actions/download-artifact@v4
         with:
