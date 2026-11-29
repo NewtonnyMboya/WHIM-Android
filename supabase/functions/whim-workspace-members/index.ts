@@ -219,6 +219,19 @@ Deno.serve(async (req: Request) => {
     if (actor.role !== "owner" && target.role === "admin") {
       return reply(403, { error: "Only the workspace owner can revoke an administrator" });
     }
+    const { data: targetAuth, error: authLookupError } = await admin.auth.admin.getUserById(targetUserId);
+    if (authLookupError) return reply(500, { error: "Could not verify target account" });
+    const targetEmail = (targetAuth.user?.email ?? "").trim().toLowerCase();
+    if (targetEmail) {
+      const { error: invitationRevokeError } = await admin
+        .from("whim_workspace_invitations")
+        .update({ revoked_at: new Date().toISOString() })
+        .eq("workspace_id", workspaceId)
+        .eq("email", targetEmail)
+        .is("accepted_at", null)
+        .is("revoked_at", null);
+      if (invitationRevokeError) return reply(500, { error: "Could not revoke pending invitations" });
+    }
     const { error: revokeError } = await admin
       .from("whim_workspace_members")
       .update({ status: "revoked" })
