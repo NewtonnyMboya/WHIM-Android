@@ -84,7 +84,7 @@ Deno.serve(async (req: Request) => {
     return json(200, { workspace_id: workspaceId, state: data.state, revision: data.revision, updated_at: data.updated_at });
   }
 
-  const { data: saved, error: saveError } = await admin.rpc("whim_save_inventory_state", {
+  const { data: saved, error: saveError } = await userClient.rpc("whim_save_inventory_state", {
     p_workspace_id: workspaceId,
     p_expected_revision: expectedRevision,
     p_state: payload,
