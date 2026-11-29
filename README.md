@@ -42,3 +42,31 @@ Both inventory endpoints require `Authorization: Bearer <WHIM_API_TOKEN>`. This 
 ## Current data safety
 
 Keep the original ZIP as a backup. The WHIM owner unlock key is not included. Never publish `WHIM_Owner_Unlock_Key.json` or upload it to a public repository.
+
+
+## WHIM offline-first cloud sync adapter
+
+A browser-side adapter is available at `web/whim-cloud-sync.js`. It stores one pending inventory snapshot per workspace in IndexedDB, retries when the browser returns online, and pauses automatic writes on revision conflicts rather than silently overwriting another device's changes.
+
+The adapter is an integration module; it is **not yet wired into the existing 2 MB `app.html` / `index.html` application bundle**. Keep the app's current local save path active until the integration and regression tests are complete.
+
+Example integration after the user has signed in with Supabase:
+
+```js
+const sync = window.createWhimCloudSync({
+  projectUrl: "https://YOUR_PROJECT.supabase.co",
+  anonKey: "YOUR_SUPABASE_ANON_KEY",
+  workspaceId: activeWorkspaceId,
+  getAccessToken: async () => (await supabase.auth.getSession()).data.session?.access_token,
+  onConflict: ({ localState, cloudState, currentRevision }) => {
+    // Present a merge/reload decision to the user; do not overwrite silently.
+  }
+});
+
+const loaded = await sync.load();
+// Use loaded.state for display; loaded.pending indicates unsent local changes.
+await sync.save(currentInventoryState);
+// Call sync.dispose() when leaving the workspace.
+```
+
+Never put a Supabase service-role key in browser code. Only the public anon key belongs in the client; the edge function validates the signed-in user's membership.
