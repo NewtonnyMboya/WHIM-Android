@@ -263,6 +263,9 @@ Deno.serve(async (req: Request) => {
       .eq("user_id", targetUserId)
       .maybeSingle();
     if (targetError || !target) return reply(404, { error: "Workspace member not found" });
+    if (targetUserId === authData.user.id) {
+      return reply(403, { error: "You cannot revoke your own workspace access" });
+    }
     if (target.role === "owner") return reply(403, { error: "The workspace owner cannot be revoked" });
     if (actor.role !== "owner" && target.role === "admin") {
       return reply(403, { error: "Only the workspace owner can revoke an administrator" });
