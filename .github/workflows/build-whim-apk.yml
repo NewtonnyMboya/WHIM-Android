@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - fix/android-auth-deep-link
+      - feat/secure-upload-screen
     paths:
       - '.github/workflows/build-whim-apk.yml'
       - 'WHIM_Android_Project_v2_3_Browser_Compatibility.zip'
