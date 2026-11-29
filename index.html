@@ -1217,6 +1217,18 @@ function loadState(){
     }
   }catch(e){return normalizeState(cloneOriginal())}
 }
+window.whimGetLocalInventoryState = function () {
+  return JSON.parse(JSON.stringify(state));
+};
+window.whimReplaceLocalInventoryState = function (nextState) {
+  if (!nextState || typeof nextState !== "object" ||
+      !Array.isArray(nextState.materials) || !Array.isArray(nextState.transactions)) {
+    throw new Error("The selected cloud inventory has an invalid WHIM data structure");
+  }
+  state = normalizeState(nextState);
+  if (!saveState()) throw new Error("Could not save the replacement inventory locally");
+  window.location.reload();
+};
 function saveState(){
   state=normalizeState(state);
   try{
@@ -2038,5 +2050,7 @@ async function revokeCompanyStaff(userId){
 <script src="./web/whim-company.js"></script>
 <script src="./web/whim-company-admin.js"></script>
 <script src="./web/whim-cloud-company.js"></script>
+<script src="./web/whim-cloud-sync.js"></script>
+<script src="./web/whim-inventory-handoff.js"></script>
 </body>
 </html>
