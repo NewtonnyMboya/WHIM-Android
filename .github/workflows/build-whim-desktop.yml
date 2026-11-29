@@ -1,0 +1,68 @@
+name: Build WHIM Desktop Installers
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "index.html"
+      - "desktop/**"
+      - ".github/workflows/build-whim-desktop.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }} installer
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows
+            os: windows-latest
+            command: dist:win
+          - platform: macOS
+            os: macos-latest
+            command: dist:mac
+          - platform: Linux
+            os: ubuntu-latest
+            command: dist:linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out WHIM
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: desktop/package.json
+
+      - name: Install desktop packaging dependencies
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+
+      - name: Build platform installer
+        working-directory: desktop
+        run: npm run ${{ matrix.command }}
+
+      - name: Verify installer artifacts exist
+        shell: bash
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          test -d dist
+          find dist -maxdepth 1 -type f -printf '%f %s bytes\n' 2>/dev/null || ls -lh dist
+          if [ -z "$(find dist -maxdepth 1 -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' \) -print -quit)" ]; then
+            echo "No expected desktop installer was produced." >&2
+            exit 1
+          fi
+
+      - name: Upload desktop installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: WHIM-Desktop-${{ matrix.platform }}
+          path: desktop/dist/*
+          if-no-files-found: error
+          retention-days: 30
