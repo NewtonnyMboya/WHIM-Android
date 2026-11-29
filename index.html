@@ -940,7 +940,6 @@ function applyMaterialScanResult(i){
  });
  window.logoutWarehouseUser=async function(){if(!confirm('Log out of WHIM?'))return;await supabaseClient.auth.signOut()};
  (async()=>{try{const {data,error}=await supabaseClient.auth.getSession();if(error)throw error;if(data.session?.user)await finishSignIn(data.session.user,'');else showMode(false)}catch(e){showMode(false);authMessage(e.message||'Unable to restore your secure session.')}})();
-);
 function showOwnerInfo(){
   const modal=document.getElementById('helpIssueModal');
   if(!modal){alert('OWNER INFORMATION\nAuthor: Infinity Cyber Technologies\nEmail: mboyanewtonny@gmail.com\nTel: +254740889001');return;}
