@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "index.html"
+      - "web/**"
       - "desktop/**"
       - ".github/workflows/build-whim-desktop.yml"
 
@@ -38,6 +39,15 @@ jobs:
           node-version: "20"
           cache: npm
           cache-dependency-path: desktop/package.json
+
+      - name: Validate WHIM cloud JavaScript modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r FILE; do
+            node --check "$FILE"
+            echo "Syntax OK: $FILE"
+          done < <(find web -maxdepth 1 -type f -name '*.js' -print | sort)
 
       - name: Install desktop packaging dependencies
         working-directory: desktop
