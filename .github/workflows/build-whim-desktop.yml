@@ -55,7 +55,7 @@ jobs:
 
       - name: Audit production dependencies
         working-directory: desktop
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --audit-level=high
 
       - name: Build platform installer
         working-directory: desktop
