@@ -7,13 +7,16 @@
   "author": "WHIM Team",
   "main": "main.cjs",
   "scripts": {
-    "dist:win": "electron-builder --win nsis",
-    "dist:mac": "electron-builder --mac dmg",
-    "dist:linux": "electron-builder --linux AppImage deb"
+    "dist:win": "electron-builder --win nsis --publish never",
+    "dist:mac": "electron-builder --mac dmg --publish never",
+    "dist:linux": "electron-builder --linux AppImage deb --publish never"
   },
   "devDependencies": {
     "electron": "^34.5.8",
     "electron-builder": "^26.0.12"
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2"
   },
   "build": {
     "appId": "com.infinitycyber.whim",
@@ -35,6 +38,14 @@
       }
     ],
     "asar": true,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "NewtonnyMboya",
+        "repo": "WHIM-Android",
+        "releaseType": "release"
+      }
+    ],
     "win": {
       "target": [
         "nsis"
