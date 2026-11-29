@@ -100,7 +100,7 @@ Deno.serve(async (req: Request) => {
   if (action === "invite") {
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const role = body.role === "admin" ? "admin" : body.role === "staff" ? "staff" : "";
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 320) {
+    if (!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email) || email.length > 320) {
       return reply(400, { error: "A valid email address is required" });
     }
     if (!role) return reply(400, { error: "role must be admin or staff" });
@@ -259,5 +259,5 @@ Deno.serve(async (req: Request) => {
     return reply(200, { success: true, status: "revoked" });
   }
 
-  return reply(400, { error: "Unsupported action. Use invite, accept, or revoke." });
+  return reply(400, { error: "Unsupported action. Use list_members, invite, accept, or revoke." });
 });
