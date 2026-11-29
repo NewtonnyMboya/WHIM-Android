@@ -51,11 +51,12 @@
       if (name.length < 2 || name.length > 160) {
         throw new Error("Company name must be between 2 and 160 characters");
       }
-      const user = await currentUser();
+      // Create through a narrowly scoped SECURITY DEFINER RPC. The database
+      // derives created_by from auth.uid(), so client-supplied owner IDs cannot
+      // drift from the authenticated JWT identity or fail the INSERT RLS check.
+      await currentUser();
       const { data, error } = await supabase
-        .from("whim_workspaces")
-        .insert({ name, created_by: user.id })
-        .select("id, name, created_at")
+        .rpc("whim_create_workspace", { p_name: name })
         .single();
       if (error) throw error;
       return { ...data, role: "owner", status: "active" };
