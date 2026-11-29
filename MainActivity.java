@@ -184,8 +184,38 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "Download failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
             }
         });
-        if (state == null) webView.loadUrl("file:///android_asset/index.html");
-        else webView.restoreState(state);
+        if (state == null) {
+            String callbackUrl = authCallbackAssetUrl(getIntent());
+            webView.loadUrl(callbackUrl == null ? "file:///android_asset/index.html" : callbackUrl);
+        } else {
+            webView.restoreState(state);
+            String callbackUrl = authCallbackAssetUrl(getIntent());
+            if (callbackUrl != null) webView.loadUrl(callbackUrl);
+        }
+    }
+
+    // Supabase email confirmation and password-reset links return through this
+    // app-only callback. Preserve the query/hash so the bundled Supabase client
+    // can complete its normal PKCE or token-fragment recovery flow.
+    private String authCallbackAssetUrl(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return null;
+        Uri uri = intent.getData();
+        if (uri == null || !"com.infinitycyber.whim".equals(uri.getScheme()) ||
+            !"auth".equals(uri.getHost()) || !"/callback".equals(uri.getPath())) return null;
+
+        StringBuilder target = new StringBuilder("file:///android_asset/index.html");
+        String query = uri.getEncodedQuery();
+        String fragment = uri.getEncodedFragment();
+        if (query != null && !query.isEmpty()) target.append("?").append(query);
+        if (fragment != null && !fragment.isEmpty()) target.append("#").append(fragment);
+        return target.toString();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String callbackUrl = authCallbackAssetUrl(intent);
+        if (callbackUrl != null && webView != null) webView.loadUrl(callbackUrl);
     }
 
     private final class AndroidBridge {
