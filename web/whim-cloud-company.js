@@ -189,13 +189,16 @@
     forgotPassword.addEventListener("click", async () => {
       const address = email.value.trim();
       if (!address) { say("Enter your account email first, then choose Forgot password.", true); email.focus(); return; }
-      if (!/^https?:$/.test(window.location.protocol)) {
-        say("Password reset must be requested from the hosted WHIM sign-in page, not a local APK asset page.", true);
-        return;
-      }
       forgotPassword.disabled = true;
       try {
-        const redirectTo = window.location.origin + window.location.pathname + "?whim-recovery=1";
+        // The Android WebView is bundled from file:// assets. Route reset links
+        // through the app's verified deep-link handler; browsers use this page.
+        const redirectTo = window.WHIMAndroid
+          ? "com.infinitycyber.whim://auth/callback?whim-recovery=1"
+          : ( /^https?:$/.test(window.location.protocol)
+              ? window.location.origin + window.location.pathname + "?whim-recovery=1"
+              : null );
+        if (!redirectTo) throw new Error("Open the hosted WHIM sign-in page to request a password reset.");
         const { error } = await supabase.auth.resetPasswordForEmail(address, { redirectTo });
         if (error) throw error;
         say("If this email belongs to a WHIM account, a password reset link has been sent. Open it on this device and choose your new password here.");
