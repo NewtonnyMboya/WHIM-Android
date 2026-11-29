@@ -459,6 +459,12 @@ body[data-theme="dark"] th{background:#102940;color:#bfe9ff}
    <button id="authSwitch" class="auth-switch" type="button">New user? Create account</button>
    <button id="forgotButton" class="auth-switch" type="button">Forgot password?</button>
   </form>
+  <section id="companyPicker" style="display:none;margin-top:16px" aria-live="polite">
+   <h3 style="margin:0 0 8px">Choose your company</h3>
+   <p class="auth-note">Your account belongs to more than one company. Select the inventory workspace to open.</p>
+   <label for="companySelect">Company workspace</label><select id="companySelect" style="width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:8px;margin:8px 0 12px"></select>
+   <button id="companyContinue" type="button">Continue to company</button>
+  </section>
   <section id="resetPanel" style="display:none" aria-live="polite">
    <label for="resetEmail">Account email address</label><input id="resetEmail" type="email" autocomplete="email" placeholder="name@example.com" required>
    <button id="sendCodeButton" type="button">Request verification code</button>
@@ -472,7 +478,7 @@ body[data-theme="dark"] th{background:#102940;color:#bfe9ff}
    <div id="resetError" class="auth-error" role="alert"></div>
    <button id="resetBack" class="auth-switch" type="button">Back to sign in</button>
   </section>
-  <div class="auth-note">Accounts are stored in this browser on this device only. This offline package cannot send email or securely verify ownership of an email address without a connected authentication service. The password reset flow therefore uses a clearly disclosed local demonstration code; do not treat it as production-grade account security.</div>
+  <div class="auth-note">WHIM uses secure company accounts. Your company workspace controls staff access and shared inventory. Verify your email when requested and keep your password private.</div>
  </div>
 </div>
 
@@ -481,9 +487,9 @@ body[data-theme="dark"] th{background:#102940;color:#bfe9ff}
     <button type="button" id="headingToggle" class="heading-toggle" aria-expanded="false" aria-controls="settings" onclick="openWhimHub()" title="Open or collapse WHIM Home"><span class="home-button-icon" aria-hidden="true">⌂</span><span>WHIM Home</span></button>
     <div class="heading-company-brand" id="headingCompanyBrand" aria-label="Company identity">
       <img src="./gst-logo.jpg" alt="Company logo" onerror="this.onerror=null;this.style.display='none';">
-      <div class="heading-company-name">GST Garment Manufacturing Company</div>
-      
+      <div class="heading-company-name">WHIM Company</div>
     </div>
+    <button type="button" id="companyStaffButton" onclick="openCompanyStaffDialog()" style="display:none;margin-left:auto;padding:8px 12px;border:1px solid #ffffff70;border-radius:8px;background:#ffffff18;color:white;font-weight:600">Company &amp; Staff</button>
   </div>
 </header>
 <main>
@@ -866,6 +872,7 @@ function applyMaterialScanResult(i){
   $('authSubmit').textContent=create?'Create company account':'Sign in';
   $('authSwitch').textContent=create?'Already registered? Sign in':'Register a company';
   $('authError').textContent='';
+  $('companyPicker').style.display='none';
   $('resetPanel').style.display='none';
   $('authForm').style.display='block';
   $('forgotButton').style.display=create?'none':'block';
@@ -874,24 +881,80 @@ function applyMaterialScanResult(i){
   $('authError').textContent=message;
   $('authError').style.color=isError?'#b91c1c':'#15803d';
  }
+ function finishWorkspace(workspace){
+  window.whimWorkspace=workspace;
+  document.body.classList.remove('auth-locked');
+  $('authGate').style.display='none';
+  $('companyPicker').style.display='none';
+  const companyLabel=document.querySelector('#headingCompanyBrand .heading-company-name');
+  if(companyLabel)companyLabel.textContent=workspace.name;
+  const staffButton=$('companyStaffButton');
+  if(staffButton)staffButton.style.display=['owner','admin'].includes(workspace.role)?'inline-flex':'none';
+  document.dispatchEvent(new CustomEvent('whim:workspace-ready',{detail:workspace}));
+ }
+ async function chooseWorkspace(companies){
+  $('authForm').style.display='none';
+  $('resetPanel').style.display='none';
+  $('companyPicker').style.display='block';
+  $('authGate').style.display='flex';
+  const select=$('companySelect');
+  select.replaceChildren();
+  companies.forEach(company=>{
+   const option=document.createElement('option');
+   option.value=company.id;
+   option.textContent=company.name+' — '+company.role;
+   select.append(option);
+  });
+  return new Promise((resolve,reject)=>{
+   $('companyContinue').onclick=()=>{
+    const company=companies.find(item=>item.id===select.value);
+    if(!company){authMessage('Select a company to continue.');return;}
+    $('companyContinue').disabled=true;
+    try{finishWorkspace(company);resolve(company);}
+    catch(error){reject(error);}
+    finally{$('companyContinue').disabled=false;}
+   };
+  });
+ }
  async function activateWorkspace(user,companyName){
-  let {data:members,error:memberError}=await supabaseClient.from('whim_workspace_members').select('workspace_id,role,status').eq('user_id',user.id).eq('status','active');
+  const inviteUrl=new URL(location.href);
+  const inviteWorkspaceId=inviteUrl.searchParams.get('workspace_id');
+  const inviteToken=inviteUrl.searchParams.get('invite_token');
+  if(inviteWorkspaceId&&inviteToken){
+   const {data:accepted,error:acceptError}=await supabaseClient.functions.invoke('whim-workspace-members',{
+    body:{action:'accept',workspace_id:inviteWorkspaceId,invite_token:inviteToken}
+   });
+   if(acceptError)throw acceptError;
+   if(!accepted||!accepted.success)throw new Error(accepted?.error||'The company invitation could not be accepted.');
+   inviteUrl.searchParams.delete('workspace_id');
+   inviteUrl.searchParams.delete('invite_token');
+   history.replaceState({},'',inviteUrl.toString());
+  }
+  const {data:members,error:memberError}=await supabaseClient
+   .from('whim_workspace_members').select('workspace_id,role,status')
+   .eq('user_id',user.id).eq('status','active');
   if(memberError)throw memberError;
   if(!members||members.length===0){
    const name=String(companyName||user.user_metadata?.company_name||'').trim();
-   if(!name)throw new Error('This account is not linked to a company workspace yet. Ask your company owner for an invitation.');
-   const {data:workspace,error:createError}=await supabaseClient.from('whim_workspaces').insert({name,created_by:user.id}).select('id,name').single();
+   if(!name)throw new Error('This account has no active company membership. Ask the company owner to send a new invitation.');
+   const {data:workspace,error:createError}=await supabaseClient
+    .from('whim_workspaces').insert({name,created_by:user.id}).select('id,name').single();
    if(createError)throw createError;
-   window.whimWorkspace={id:workspace.id,name:workspace.name,role:'owner'};
-  }else{
-   const member=members[0];
-   const {data:workspace,error:workspaceError}=await supabaseClient.from('whim_workspaces').select('id,name').eq('id',member.workspace_id).single();
-   if(workspaceError)throw workspaceError;
-   window.whimWorkspace={id:workspace.id,name:workspace.name,role:member.role};
+   finishWorkspace({id:workspace.id,name:workspace.name,role:'owner'});
+   return;
   }
-  document.body.classList.remove('auth-locked');
-  $('authGate').style.display='none';
-  document.dispatchEvent(new CustomEvent('whim:workspace-ready',{detail:window.whimWorkspace}));
+  const ids=members.map(member=>member.workspace_id);
+  const {data:workspaces,error:workspaceError}=await supabaseClient
+   .from('whim_workspaces').select('id,name,created_at').in('id',ids).order('name',{ascending:true});
+  if(workspaceError)throw workspaceError;
+  const roles=new Map(members.map(member=>[member.workspace_id,member.role]));
+  const companies=(workspaces||[]).map(workspace=>({
+   id:workspace.id,name:workspace.name,created_at:workspace.created_at,
+   role:roles.get(workspace.id),status:'active'
+  }));
+  if(!companies.length)throw new Error('No accessible company workspace was found for this account.');
+  if(companies.length===1){finishWorkspace(companies[0]);return;}
+  await chooseWorkspace(companies);
  }
  async function finishSignIn(user,companyName){await activateWorkspace(user,companyName)}
  document.body.classList.add('auth-locked');
@@ -935,7 +998,7 @@ function applyMaterialScanResult(i){
   await supabaseClient.auth.signOut();showMode(false);
  });
  supabaseClient.auth.onAuthStateChange(async(event)=>{
-  if(event==='SIGNED_OUT'){document.body.classList.add('auth-locked');$('authGate').style.display='flex';window.whimWorkspace=null;showMode(false)}
+  if(event==='SIGNED_OUT'){document.body.classList.add('auth-locked');$('authGate').style.display='flex';window.whimWorkspace=null;if($('companyStaffButton'))$('companyStaffButton').style.display='none';showMode(false)}
   if(event==='PASSWORD_RECOVERY'){
    $('authForm').style.display='none';$('resetPanel').style.display='block';$('authTitle').textContent='Choose a new password';$('authSubtitle').textContent='Enter and confirm your new password.';$('resetCodeWrap').style.display='block';$('resetCode').previousElementSibling.style.display='none';$('resetCode').style.display='none';$('resetNotice').textContent='Your recovery link is verified.';
   }
@@ -1851,6 +1914,25 @@ function prepareMovementEmail(){const email=document.getElementById('movementEma
  </div>
 </div>
 
+
+<div id="companyStaffModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="companyStaffTitle">
+ <div class="modal-card" style="max-width:820px;max-height:90vh;overflow:auto">
+  <h2 id="companyStaffTitle">Company &amp; Staff</h2>
+  <p id="companyStaffCompany" class="notice"></p>
+  <h3>Invite staff member</h3>
+  <div class="modal-grid">
+   <div class="field"><label for="staffInviteEmail">Staff email</label><input id="staffInviteEmail" type="email" maxlength="254" placeholder="staff@example.com"></div>
+   <div class="field"><label for="staffInviteRole">Company role</label><select id="staffInviteRole"><option value="staff">Staff</option><option value="admin">Administrator</option></select></div>
+  </div>
+  <div class="field"><label for="staffInviteRedirect">Invitation return URL (HTTPS)</label><input id="staffInviteRedirect" type="url" placeholder="https://your-company-app.example/invite"></div>
+  <div id="companyStaffStatus" class="notice" role="status" aria-live="polite">Staff accounts share this company's inventory when their membership is active.</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><button type="button" class="btn" onclick="inviteCompanyStaff()">Send invitation</button><button type="button" class="btn secondary" onclick="refreshCompanyStaff()">Refresh staff list</button></div>
+  <h3>Company staff</h3>
+  <div id="companyStaffList" style="display:grid;gap:8px"></div>
+  <div class="modal-actions"><button type="button" class="btn secondary" onclick="closeCompanyStaffDialog()">Close</button></div>
+ </div>
+</div>
+
 <style id="whim-footer-icon-style">
 .whim-package-footer{position:fixed;left:50%;bottom:max(8px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:max-content;max-width:calc(100vw - 16px);padding:5px 10px;margin:0;color:var(--ink,#162033);background:color-mix(in srgb,var(--card,#fff) 88%,transparent)!important;border:1px solid var(--line,#dfe5ee)!important;box-shadow:0 2px 12px color-mix(in srgb,var(--ink,#162033) 12%,transparent)!important;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:12px;font:600 10px/1.15 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:.12em;text-align:center;box-sizing:border-box;z-index:1000;pointer-events:none}
 .whim-package-footer-mark{width:28px;height:28px;display:block;color:var(--accent,#4f8cff);filter:drop-shadow(0 2px 6px #4f8cff35)}
@@ -1863,6 +1945,92 @@ body{padding-bottom:58px}
 <svg class="whim-package-footer-mark" viewBox="0 0 48 48" role="img" aria-label="WHIM icon" xmlns="http://www.w3.org/2000/svg"><path d="M5 11 12 37h7l5-15 5 15h7l7-26h-8l-3.5 15L26 11h-4l-5.5 15L13 11Z" fill="currentColor"/><path d="M7 7h34" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".55"/></svg>
 <span class="whim-package-footer-label">WHIM</span> <span class="whim-package-footer-version">WHIM Version v2</span>
 </div>
+
+
+<script>
+function companyStaffMessage(message,isError){
+ const el=document.getElementById('companyStaffStatus');
+ if(el){el.textContent=message;el.style.color=isError?'#b91c1c':'#166534';}
+}
+function openCompanyStaffDialog(){
+ const workspace=window.whimWorkspace;
+ if(!workspace||!['owner','admin'].includes(workspace.role)){alert('Only company owners and administrators can manage staff.');return;}
+ document.getElementById('companyStaffCompany').textContent='Company: '+workspace.name+' · Your role: '+workspace.role;
+ const role=document.getElementById('staffInviteRole');
+ const adminOption=role.querySelector('option[value="admin"]');
+ adminOption.disabled=workspace.role!=='owner';
+ if(workspace.role!=='owner')role.value='staff';
+ const redirect=document.getElementById('staffInviteRedirect');
+ if(!redirect.value&&location.protocol==='https:')redirect.value=location.origin+location.pathname;
+ document.getElementById('companyStaffModal').classList.add('open');
+ refreshCompanyStaff();
+}
+function closeCompanyStaffDialog(){document.getElementById('companyStaffModal').classList.remove('open')}
+async function refreshCompanyStaff(){
+ const workspace=window.whimWorkspace;
+ const host=document.getElementById('companyStaffList');
+ if(!workspace||!host)return;
+ host.textContent='Loading company staff…';
+ try{
+  const {data,error}=await window.whimSupabaseClient.functions.invoke('whim-workspace-members',{
+   body:{action:'list_members',workspace_id:workspace.id}
+  });
+  if(error)throw error;
+  if(!data?.success)throw new Error(data?.error||'Could not load staff list');
+  host.replaceChildren();
+  (data.members||[]).forEach(member=>{
+   const row=document.createElement('div');
+   row.style.cssText='display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--card)';
+   const details=document.createElement('div');
+   const email=document.createElement('strong');email.textContent=member.email||member.user_id;
+   const meta=document.createElement('div');meta.className='muted';
+   meta.textContent=member.role+' · '+member.status+(member.last_sign_in_at?' · Last sign-in '+new Date(member.last_sign_in_at).toLocaleString():'');
+   details.append(email,meta);row.append(details);
+   const canRevoke=member.role!=='owner'&&(workspace.role==='owner'||member.role==='staff');
+   if(canRevoke){
+    const revoke=document.createElement('button');revoke.type='button';revoke.className='btn secondary';revoke.textContent='Revoke access';
+    revoke.addEventListener('click',()=>revokeCompanyStaff(member.user_id));row.append(revoke);
+   }
+   host.append(row);
+  });
+  if(!(data.members||[]).length)host.textContent='No staff accounts are registered in this company yet.';
+  companyStaffMessage('Loaded '+(data.members||[]).length+' company account(s).',false);
+ }catch(error){host.textContent='Unable to load staff list.';companyStaffMessage(error.message||'Staff list request failed.',true)}
+}
+async function inviteCompanyStaff(){
+ const workspace=window.whimWorkspace;
+ const email=document.getElementById('staffInviteEmail').value.trim().toLowerCase();
+ const role=document.getElementById('staffInviteRole').value;
+ const redirectTo=document.getElementById('staffInviteRedirect').value.trim();
+ if(!workspace||!['owner','admin'].includes(workspace.role))return;
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){companyStaffMessage('Enter a valid staff email address.',true);return;}
+ if(!/^https:\/\//i.test(redirectTo)){companyStaffMessage('Enter your public HTTPS WHIM invitation return URL. Android local-file addresses cannot receive invitation redirects.',true);return;}
+ if(role==='admin'&&workspace.role!=='owner'){companyStaffMessage('Only the company owner can invite administrators.',true);return;}
+ try{
+  const {data,error}=await window.whimSupabaseClient.functions.invoke('whim-workspace-members',{
+   body:{action:'invite',workspace_id:workspace.id,email,role,redirect_to:redirectTo}
+  });
+  if(error)throw error;
+  if(!data?.success)throw new Error(data?.error||'Invitation could not be sent');
+  document.getElementById('staffInviteEmail').value='';
+  companyStaffMessage('Invitation created for '+email+'. It expires in '+(data.expires_in_days||7)+' days. Ask the recipient to verify the invited email and open the invitation link.',false);
+  await refreshCompanyStaff();
+ }catch(error){companyStaffMessage(error.message||'Invitation failed. Check Auth email configuration and allowed redirect URLs.',true)}
+}
+async function revokeCompanyStaff(userId){
+ const workspace=window.whimWorkspace;
+ if(!workspace||!confirm('Revoke this staff member’s access to '+workspace.name+'?'))return;
+ try{
+  const {data,error}=await window.whimSupabaseClient.functions.invoke('whim-workspace-members',{
+   body:{action:'revoke',workspace_id:workspace.id,user_id:userId}
+  });
+  if(error)throw error;
+  if(!data?.success)throw new Error(data?.error||'Access could not be revoked');
+  companyStaffMessage('Staff access revoked. Their account can no longer access this company inventory.',false);
+  await refreshCompanyStaff();
+ }catch(error){companyStaffMessage(error.message||'Could not revoke staff access.',true)}
+}
+</script>
 
 </body>
 </html>
