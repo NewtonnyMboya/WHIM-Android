@@ -15,6 +15,7 @@ on:
       - 'gst-logo.jpg'
       - 'AndroidManifest.xml'
       - 'MainActivity.java'
+      - 'README.md'
 
 permissions:
   contents: read
