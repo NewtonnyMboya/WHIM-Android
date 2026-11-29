@@ -162,19 +162,17 @@ jobs:
           gradle.projectsEvaluated {
             def app = gradle.rootProject.findProject(':app')
             if (app == null) throw new GradleException("Android :app module was not found")
-            app.afterEvaluate {
-              def android = app.extensions.findByName("android")
-              if (android == null) throw new GradleException("Android application extension was not found")
-              def releaseSigning = android.signingConfigs.findByName("whimRelease")
-              if (releaseSigning == null) {
-                releaseSigning = android.signingConfigs.create("whimRelease")
-              }
-              releaseSigning.storeFile = new File(System.getenv("ANDROID_KEYSTORE_FILE"))
-              releaseSigning.storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-              releaseSigning.keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-              releaseSigning.keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-              android.buildTypes.getByName("release").signingConfig = releaseSigning
+            def android = app.extensions.findByName("android")
+            if (android == null) throw new GradleException("Android application extension was not found")
+            def releaseSigning = android.signingConfigs.findByName("whimRelease")
+            if (releaseSigning == null) {
+              releaseSigning = android.signingConfigs.create("whimRelease")
             }
+            releaseSigning.storeFile = new File(System.getenv("ANDROID_KEYSTORE_FILE"))
+            releaseSigning.storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            releaseSigning.keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+            releaseSigning.keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            android.buildTypes.getByName("release").signingConfig = releaseSigning
           }
           GRADLE
           cd "$PROJECT_DIR"
