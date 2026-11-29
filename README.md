@@ -108,3 +108,24 @@ The company name is stored as the workspace/company record; staff accounts join 
 The company client now exposes `setStaffRole({ workspaceId, userId, role })` for assigning `staff` or `admin` roles. The Edge Function enforces the authorization rules server-side: only the owner can grant administrator access or change an administrator's role; administrators can only change eligible members to staff; the owner and the caller's own role cannot be changed through this action. The membership table's RLS continues to block direct browser-side updates.
 
 This helper is available to the application integration, but a visible role-change control in the Company & Staff dialog and live role-change tests with owner/admin/staff accounts remain to be completed.
+
+## WHIM Company & Staff management panel
+
+A standalone browser panel is available at `web/whim-company-admin.js`. Load it after `web/whim-company.js`, initialize the company client with the signed-in Supabase JS v2 client, and mount it into the authenticated Company & Staff screen:
+
+```js
+const companyClient = window.createWhimCompanyClient(supabase);
+const panel = window.mountWhimCompanyAdmin({
+  container: document.getElementById("company-staff-panel"),
+  client: companyClient,
+  workspaceId: activeCompany.id,
+  role: activeCompany.role,
+  redirectTo: "https://YOUR-APP-DOMAIN/invite"
+});
+
+// Refresh after returning to the panel; dispose when the screen closes.
+await panel.refresh();
+// panel.dispose();
+```
+
+The panel lists members, sends staff invitations, permits owner-only administrator invitations, exposes role changes according to the caller's role, and supports revoking non-owner access. All privileged operations are still validated by the `whim-workspace-members` Edge Function. This is a reusable UI module; it is **not yet confirmed mounted in the production WHIM screen**. Test with separate owner, administrator, and staff accounts before enabling it for all users.
