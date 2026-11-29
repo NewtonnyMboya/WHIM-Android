@@ -122,6 +122,23 @@
       return data;
     }
 
+    async function setStaffRole({ workspaceId, userId, role }) {
+      if (!["admin", "staff"].includes(role)) {
+        throw new Error("role must be admin or staff");
+      }
+      const { data, error } = await supabase.functions.invoke("whim-workspace-members", {
+        body: {
+          action: "set_role",
+          workspace_id: workspaceId,
+          user_id: userId,
+          role
+        }
+      });
+      if (error) throw error;
+      if (!data || !data.success) throw new Error(data?.error || "Could not update staff role");
+      return data;
+    }
+
     async function revokeStaff({ workspaceId, userId }) {
       const { data, error } = await supabase.functions.invoke("whim-workspace-members", {
         body: {
@@ -144,6 +161,7 @@
       listCompanies,
       listStaff,
       inviteStaff,
+      setStaffRole,
       acceptInvitation,
       revokeStaff
     };
