@@ -193,7 +193,8 @@
       try {
         // The Android WebView is bundled from file:// assets. Route reset links
         // through the app's verified deep-link handler; browsers use this page.
-        const redirectTo = window.WHIMAndroid
+        const isAndroidApp = window.location.protocol === "file:" || Boolean(window.WHIMAndroid);
+        const redirectTo = isAndroidApp
           ? "com.infinitycyber.whim://auth/callback?whim-recovery=1"
           : ( /^https?:$/.test(window.location.protocol)
               ? window.location.origin + window.location.pathname + "?whim-recovery=1"
