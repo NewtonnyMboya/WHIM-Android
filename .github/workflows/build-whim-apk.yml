@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - fix/android-auth-deep-link
     paths:
       - '.github/workflows/build-whim-apk.yml'
       - 'WHIM_Android_Project_v2_3_Browser_Compatibility.zip'
@@ -12,6 +13,8 @@ on:
       - 'app.html'
       - 'web/**'
       - 'gst-logo.jpg'
+      - 'AndroidManifest.xml'
+      - 'MainActivity.java'
 
 permissions:
   contents: read
