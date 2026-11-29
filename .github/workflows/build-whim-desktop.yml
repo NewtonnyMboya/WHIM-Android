@@ -10,7 +10,11 @@ on:
       - ".github/workflows/build-whim-desktop.yml"
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: whim-desktop-release-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -36,7 +40,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: desktop/package.json
 
@@ -53,26 +57,98 @@ jobs:
         working-directory: desktop
         run: npm install --no-audit --no-fund
 
+      - name: Audit production dependencies
+        working-directory: desktop
+        run: npm audit --audit-level=high
+
       - name: Build platform installer
         working-directory: desktop
         run: npm run ${{ matrix.command }}
 
-      - name: Verify installer artifacts exist
+      - name: Verify installer and update metadata
         shell: bash
         working-directory: desktop
         run: |
           set -euo pipefail
           test -d dist
           find dist -maxdepth 1 -type f -printf '%f %s bytes\n' 2>/dev/null || ls -lh dist
-          if [ -z "$(find dist -maxdepth 1 -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' \) -print -quit)" ]; then
-            echo "No expected desktop installer was produced." >&2
-            exit 1
-          fi
+          case "${{ matrix.platform }}" in
+            Windows)
+              test -n "$(find dist -maxdepth 1 -type f -iname '*.exe' -print -quit)"
+              test -s dist/latest.yml
+              ;;
+            macOS)
+              test -n "$(find dist -maxdepth 1 -type f -iname '*.dmg' -print -quit)"
+              test -n "$(find dist -maxdepth 1 -type f -iname '*.zip' -print -quit)"
+              test -s dist/latest-mac.yml
+              ;;
+            Linux)
+              test -n "$(find dist -maxdepth 1 -type f -iname '*.AppImage' -print -quit)"
+              test -n "$(find dist -maxdepth 1 -type f -iname '*.deb' -print -quit)"
+              test -s dist/latest-linux.yml
+              ;;
+          esac
 
-      - name: Upload desktop installers
+      - name: Upload desktop installers and update metadata
         uses: actions/upload-artifact@v4
         with:
           name: WHIM-Desktop-${{ matrix.platform }}
           path: desktop/dist/*
           if-no-files-found: error
           retention-days: 30
+
+  publish-release:
+    name: Publish stable desktop update release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out current branch head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Skip stale release builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "This run was superseded by a newer commit; refusing to publish stale installers."
+            exit 1
+          fi
+
+      - name: Download all platform installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: WHIM-Desktop-*
+          path: release-input
+          merge-multiple: false
+
+      - name: Verify and collect update packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          for platform in Windows macOS Linux; do
+            test -d "release-input/WHIM-Desktop-$platform"
+            find "release-input/WHIM-Desktop-$platform" -maxdepth 1 -type f -exec cp {} release-assets/ \;
+          done
+          test -n "$(find release-assets -maxdepth 1 -type f -iname '*.exe' -print -quit)"
+          test -n "$(find release-assets -maxdepth 1 -type f -iname '*.dmg' -print -quit)"
+          test -n "$(find release-assets -maxdepth 1 -type f -iname '*.zip' -print -quit)"
+          test -n "$(find release-assets -maxdepth 1 -type f -iname '*.AppImage' -print -quit)"
+          test -n "$(find release-assets -maxdepth 1 -type f -iname '*.deb' -print -quit)"
+          test -s release-assets/latest.yml
+          test -s release-assets/latest-mac.yml
+          test -s release-assets/latest-linux.yml
+          ls -lh release-assets
+
+      - name: Publish or update stable desktop release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-latest
+          name: WHIM Desktop Installers (Latest)
+          prerelease: false
+          make_latest: true
+          files: release-assets/*
+          fail_on_unmatched_files: true
+          overwrite_files: true
