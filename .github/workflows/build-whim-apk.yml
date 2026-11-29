@@ -9,6 +9,8 @@ on:
       - '.github/workflows/build-whim-apk.yml'
       - 'WHIM_Android_Project_v2_3_Browser_Compatibility.zip'
       - 'index.html'
+      - 'app.html'
+      - 'web/**'
       - 'gst-logo.jpg'
 
 permissions:
@@ -88,6 +90,31 @@ jobs:
           fi
           test -s "$PROJECT_DIR/app/src/main/assets/index.html"
           echo "Packaged current repository index.html into the Android WebView assets."
+
+      - name: Validate WHIM cloud JavaScript modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r FILE; do
+            node --check "$FILE"
+            echo "Syntax OK: $FILE"
+          done < <(find web -maxdepth 1 -type f -name '*.js' -print | sort)
+
+      - name: Package WHIM web modules into Android assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -d web ]; then
+            mkdir -p "$PROJECT_DIR/app/src/main/assets/web"
+            cp -R web/. "$PROJECT_DIR/app/src/main/assets/web/"
+          fi
+          for FILE in whim-company.js whim-company-admin.js whim-cloud-company.js whim-cloud-sync.js whim-inventory-handoff.js; do
+            test -s "$PROJECT_DIR/app/src/main/assets/web/$FILE" || {
+              echo "::error::Missing Android web asset: $FILE"
+              exit 1
+            }
+          done
+          echo "Packaged all WHIM company and cloud inventory modules."
 
       - name: Build debug APK
         run: |
