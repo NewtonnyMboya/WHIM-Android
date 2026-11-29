@@ -129,3 +129,7 @@ await panel.refresh();
 ```
 
 The panel lists members, sends staff invitations, permits owner-only administrator invitations, exposes role changes according to the caller's role, and supports revoking non-owner access. All privileged operations are still validated by the `whim-workspace-members` Edge Function. This is a reusable UI module; it is **not yet confirmed mounted in the production WHIM screen**. Test with separate owner, administrator, and staff accounts before enabling it for all users.
+
+## Workspace access protection
+
+The `whim-workspace-members` Edge Function now rejects attempts by an owner or administrator to revoke their own membership. The owner remains non-revocable, and administrators still cannot revoke other administrators. This protection is enforced server-side (Edge Function version 9), not only by the browser UI.
