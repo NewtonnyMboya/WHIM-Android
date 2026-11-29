@@ -44,6 +44,14 @@ Both inventory endpoints require `Authorization: Bearer <WHIM_API_TOKEN>`. This 
 Keep the original ZIP as a backup. The WHIM owner unlock key is not included. Never publish `WHIM_Owner_Unlock_Key.json` or upload it to a public repository.
 
 
+## WHIM cloud company and staff access panel
+
+The cloud company access bootstrap is now loaded by both `index.html` and `app.html`. It uses the Supabase publishable key (never a service-role key) and the existing `web/whim-company.js` and `web/whim-company-admin.js` modules.
+
+The panel is added inside the existing Company Identity section and supports cloud account sign-in/registration, company creation and selection, owner/admin staff management, and accepting invitation links after the invited account authenticates. The legacy local WHIM sign-in and local inventory save path remain unchanged.
+
+Before production invitations can be used, add the deployed WHIM HTTPS origin/path to the Supabase Auth URL Configuration redirect allowlist and verify the email templates and SMTP delivery. The panel currently uses the app's current HTTPS origin and path for invitation redirects. The cloud inventory sync adapter remains a separate integration stage; this panel does not yet load or save inventory snapshots to the shared cloud state.
+
 ## WHIM offline-first cloud sync adapter
 
 A browser-side adapter is available at `web/whim-cloud-sync.js`. It stores one pending inventory snapshot per workspace in IndexedDB, retries when the browser returns online, and pauses automatic writes on revision conflicts rather than silently overwriting another device's changes.
