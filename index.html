@@ -429,6 +429,7 @@ body[data-theme="dark"] th{background:#102940;color:#bfe9ff}
 }
 </style>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body><noscript><div style="position:fixed;z-index:99999;inset:0;background:#fff7ed;color:#7c2d12;padding:24px;font:16px/1.6 Arial,sans-serif;overflow:auto"><h1>JavaScript is required</h1><p>Warehouse Inventory Manager needs JavaScript to run. JavaScript cannot be enabled automatically by this page. Enable JavaScript in your browser settings, then reload this page.</p></div></noscript>
 <div id="licenseGate" role="dialog" aria-modal="true" aria-labelledby="licenseTitle">
@@ -449,9 +450,10 @@ body[data-theme="dark"] th{background:#102940;color:#bfe9ff}
  <div class="auth-card">
   <div class="auth-brand"><img src="./gst-logo.jpg" alt="Company logo" onerror="this.style.display='none'"><h2 id="authTitle">Sign in to WHIM</h2><p id="authSubtitle">Create your account to continue.</p></div>
   <form id="authForm">
+   <div id="authCompanyWrap" style="display:none"><label for="authCompanyName">Company name</label><input id="authCompanyName" type="text" autocomplete="organization" maxlength="160" placeholder="Enter your registered company name"></div>
    <label for="authUsername">Email address (sign-in ID)</label><input id="authUsername" type="email" autocomplete="email" maxlength="254" placeholder="name@example.com" required>
-   <label for="authPassword">Password</label><input id="authPassword" type="password" autocomplete="current-password" minlength="6" maxlength="12" required>
-   <div id="authConfirmWrap" style="display:none"><label for="authConfirm">Confirm password</label><input id="authConfirm" type="password" autocomplete="new-password" minlength="6" maxlength="12"></div>
+   <label for="authPassword">Password</label><input id="authPassword" type="password" autocomplete="current-password" minlength="8" maxlength="128" required>
+   <div id="authConfirmWrap" style="display:none"><label for="authConfirm">Confirm password</label><input id="authConfirm" type="password" autocomplete="new-password" minlength="8" maxlength="128"></div>
    <div id="authError" class="auth-error" role="alert"></div>
    <button id="authSubmit" type="submit">Sign in</button>
    <button id="authSwitch" class="auth-switch" type="button">New user? Create account</button>
@@ -463,8 +465,8 @@ body[data-theme="dark"] th{background:#102940;color:#bfe9ff}
    <div id="resetCodeWrap" style="display:none">
     <p id="resetNotice" class="auth-note"></p>
     <label for="resetCode">Verification code</label><input id="resetCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
-    <label for="resetPassword">New password (6–12 characters, letters and numbers)</label><input id="resetPassword" type="password" autocomplete="new-password" minlength="6" maxlength="12">
-    <label for="resetConfirm">Confirm new password</label><input id="resetConfirm" type="password" autocomplete="new-password" minlength="6" maxlength="12">
+    <label for="resetPassword">New password (6–12 characters, letters and numbers)</label><input id="resetPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128">
+    <label for="resetConfirm">Confirm new password</label><input id="resetConfirm" type="password" autocomplete="new-password" minlength="8" maxlength="128">
     <button id="resetSubmit" type="button">Verify code and change password</button>
    </div>
    <div id="resetError" class="auth-error" role="alert"></div>
@@ -843,75 +845,102 @@ function applyMaterialScanResult(i){
 
 /* Local account gate. Offline-only storage is not a substitute for server-side authentication. */
 (function(){
- const USERS_KEY='warehouse_inventory_manager_users_v1';
- const SESSION_KEY='warehouse_inventory_manager_session_v1';
- let creating=false, resetCode=null, resetEmail=null, resetExpiry=0;
+
+ const SUPABASE_URL='https://fxxsieljjuoshtjkhsyl.supabase.co';
+ const SUPABASE_PUBLISHABLE_KEY='sb_publishable_I_u0NCb6P-wCnYRPPMYqHw_HrisdLqp';
+ const supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+ let creating=false;
  const $=id=>document.getElementById(id);
- function readUsers(){try{return JSON.parse(localStorage.getItem(USERS_KEY)||'{}')}catch(e){return {}}}
- function digest(text){let h=2166136261;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,16777619)}return 'local-'+(h>>>0).toString(16)+'-'+text.length}
  function validEmail(email){return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)&&email.length<=254}
- function validPassword(password){return password.length>=6&&password.length<=12&&/[A-Za-z]/.test(password)&&/[0-9]/.test(password)&&/^[A-Za-z0-9]+$/.test(password)}
- function showMode(create){creating=create;$('authTitle').textContent=create?'Create your WHIM account':'Sign in to WHIM';$('authSubtitle').textContent=create?'Register using a valid email address.':'Sign in using your registered email address.';$('authConfirmWrap').style.display=create?'block':'none';$('authConfirm').required=create;$('authPassword').autocomplete=create?'new-password':'current-password';$('authSubmit').textContent=create?'Create account':'Sign in';$('authSwitch').textContent=create?'Already registered? Sign in':'New user? Create account';$('authError').textContent='';$('resetPanel').style.display='none';$('authForm').style.display='block';$('forgotButton').style.display=create?'none':'block'}
- function enter(email){localStorage.setItem(SESSION_KEY,email);document.body.classList.remove('auth-locked');$('authGate').style.display='none';}
- function showReset(){ $('authForm').style.display='none';$('resetPanel').style.display='block';$('authTitle').textContent='Reset your password';$('authSubtitle').textContent='Verify your registered email before changing your password.';$('resetEmail').value=$('authUsername').value.trim();$('resetError').textContent='';$('resetCodeWrap').style.display='none';resetCode=null; }
+ function showMode(create){
+  creating=create;
+  $('authTitle').textContent=create?'Register your company on WHIM':'Sign in to WHIM';
+  $('authSubtitle').textContent=create?'Create the company workspace and its first owner account.':'Sign in with your company account.';
+  $('authCompanyWrap').style.display=create?'block':'none';
+  $('authCompanyName').required=create;
+  $('authConfirmWrap').style.display=create?'block':'none';
+  $('authConfirm').required=create;
+  $('authPassword').autocomplete=create?'new-password':'current-password';
+  $('authSubmit').textContent=create?'Create company account':'Sign in';
+  $('authSwitch').textContent=create?'Already registered? Sign in':'Register a company';
+  $('authError').textContent='';
+  $('resetPanel').style.display='none';
+  $('authForm').style.display='block';
+  $('forgotButton').style.display=create?'none':'block';
+ }
+ function authMessage(message,isError=true){
+  $('authError').textContent=message;
+  $('authError').style.color=isError?'#b91c1c':'#15803d';
+ }
+ async function activateWorkspace(user,companyName){
+  let {data:members,error:memberError}=await supabaseClient.from('whim_workspace_members').select('workspace_id,role,status').eq('user_id',user.id).eq('status','active');
+  if(memberError)throw memberError;
+  if(!members||members.length===0){
+   const name=String(companyName||user.user_metadata?.company_name||'').trim();
+   if(!name)throw new Error('This account is not linked to a company workspace yet. Ask your company owner for an invitation.');
+   const {data:workspace,error:createError}=await supabaseClient.from('whim_workspaces').insert({name,created_by:user.id}).select('id,name').single();
+   if(createError)throw createError;
+   window.whimWorkspace={id:workspace.id,name:workspace.name,role:'owner'};
+  }else{
+   const member=members[0];
+   const {data:workspace,error:workspaceError}=await supabaseClient.from('whim_workspaces').select('id,name').eq('id',member.workspace_id).single();
+   if(workspaceError)throw workspaceError;
+   window.whimWorkspace={id:workspace.id,name:workspace.name,role:member.role};
+  }
+  document.body.classList.remove('auth-locked');
+  $('authGate').style.display='none';
+  document.dispatchEvent(new CustomEvent('whim:workspace-ready',{detail:window.whimWorkspace}));
+ }
+ async function finishSignIn(user,companyName){await activateWorkspace(user,companyName)}
  document.body.classList.add('auth-locked');
  $('authSwitch').addEventListener('click',()=>showMode(!creating));
- $('forgotButton').addEventListener('click',showReset);
+ $('forgotButton').addEventListener('click',async()=>{
+  const email=$('authUsername').value.trim().toLowerCase();
+  if(!validEmail(email)){authMessage('Enter your account email address first.');return}
+  try{const {error}=await supabaseClient.auth.resetPasswordForEmail(email,{redirectTo:location.href.split('#')[0]});if(error)throw error;authMessage('Password reset instructions have been sent if this account exists. Check your email.',false)}
+  catch(e){authMessage(e.message||'Unable to request a password reset.')}
+ });
+ $('authForm').addEventListener('submit',async function(e){
+  e.preventDefault();
+  const email=$('authUsername').value.trim().toLowerCase(),password=$('authPassword').value,companyName=$('authCompanyName').value.trim();
+  if(!validEmail(email)){authMessage('Enter a valid email address.');return}
+  if(password.length<8||password.length>128){authMessage('Password must contain between 8 and 128 characters.');return}
+  if(creating&&(companyName.length<2||companyName.length>160)){authMessage('Enter a company name between 2 and 160 characters.');return}
+  if(creating&&password!==$('authConfirm').value){authMessage('The passwords do not match.');return}
+  $('authSubmit').disabled=true;authMessage('');
+  try{
+   if(creating){
+    const {data,error}=await supabaseClient.auth.signUp({email,password,options:{data:{company_name:companyName}}});
+    if(error)throw error;
+    if(!data.session){authMessage('Registration received. Check your email to confirm the account. After confirmation, sign in here to finish creating the company workspace.',false);return}
+    await finishSignIn(data.user,companyName);
+   }else{
+    const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
+    if(error)throw error;
+    await finishSignIn(data.user,'');
+   }
+  }catch(err){authMessage(err.message||'Authentication failed. Please try again.')}
+  finally{$('authSubmit').disabled=false;$('authSubmit').textContent=creating?'Create company account':'Sign in'}
+ });
  $('resetBack').addEventListener('click',()=>showMode(false));
- $('authForm').addEventListener('submit',function(e){
-  e.preventDefault();const email=$('authUsername').value.trim().toLowerCase(),password=$('authPassword').value,key=email,users=readUsers();
-  if(!validEmail(email)){$('authError').textContent='Invalid email address. Enter a valid address such as name@example.com.';return}
-  if(!validPassword(password)){$('authError').textContent='Password must be 6–12 characters and contain both letters and numbers only.';return}
-  if(creating){
-   if(users[key]){$('authError').textContent='An account with this email already exists. Please sign in.';return}
-   if(password!==$('authConfirm').value){$('authError').textContent='The passwords do not match.';return}
-   users[key]={email:email,passwordHash:digest(password+'|'+key),createdAt:new Date().toISOString()};
-   try{localStorage.setItem(USERS_KEY,JSON.stringify(users))}catch(err){$('authError').textContent='Unable to save account in this browser. Check storage settings.';return}
-   enter(email);return;
-  }
-  if(!users[key]||users[key].passwordHash!==digest(password+'|'+key)){$('authError').textContent='Incorrect email address or password.';return}
-  enter(users[key].email||users[key].username||email);
+ $('resetSubmit').addEventListener('click',async()=>{
+  const password=$('resetPassword').value,confirm=$('resetConfirm').value;$('resetError').textContent='';
+  if(password.length<8||password.length>128){$('resetError').textContent='Password must contain between 8 and 128 characters.';return}
+  if(password!==confirm){$('resetError').textContent='The passwords do not match.';return}
+  const {error}=await supabaseClient.auth.updateUser({password});
+  if(error){$('resetError').textContent=error.message;return}
+  $('resetError').textContent='Password updated successfully. You can now sign in.';
+  await supabaseClient.auth.signOut();showMode(false);
  });
- $('sendCodeButton').addEventListener('click',function(){
-  const email=$('resetEmail').value.trim().toLowerCase(),users=readUsers();$('resetError').textContent='';
-  if(!validEmail(email)){$('resetError').textContent='Invalid email address. Enter a valid email address.';return}
-  if(!users[email]){$('resetError').textContent='No account was found for this email address.';return}
-  // Offline demonstration only: a true email code requires a trusted server/email provider.
-  resetEmail=email;resetCode=String(Math.floor(100000+Math.random()*900000));resetExpiry=Date.now()+10*60*1000;
-  $('resetCodeWrap').style.display='block';$('resetNotice').textContent='OFFLINE DEMO: email delivery is not available in this package. Your temporary code is '+resetCode+'. It expires in 10 minutes. For real security, connect a server-side email verification service.';
- });
- $('resetSubmit').addEventListener('click',function(){
-  const code=$('resetCode').value.trim(),password=$('resetPassword').value,confirm=$('resetConfirm').value,users=readUsers();$('resetError').textContent='';
-  if(!resetCode||Date.now()>resetExpiry){$('resetError').textContent='Request a new verification code; the code is missing or expired.';return}
-  if(code!==resetCode){$('resetError').textContent='Incorrect verification code.';return}
-  if(!validPassword(password)){$('resetError').textContent='Password must be 6–12 characters and contain both letters and numbers only.';return}
-  if(password!==confirm){$('resetError').textContent='The new passwords do not match.';return}
-  if(!users[resetEmail]){$('resetError').textContent='Account not found. Please start again.';return}
-  users[resetEmail].passwordHash=digest(password+'|'+resetEmail);users[resetEmail].passwordChangedAt=new Date().toISOString();
-  try{localStorage.setItem(USERS_KEY,JSON.stringify(users))}catch(e){$('resetError').textContent='Could not save the new password in browser storage.';return}
-  resetCode=null;alert('Password changed. Please sign in using your new password.');showMode(false);$('authUsername').value=resetEmail;$('authPassword').value='';
- });
- window.logoutWarehouseUser=function(){
-  if(!confirm('Log out of WHIM? Your account credentials and saved inventory data will remain in this browser.'))return;
-  try{localStorage.removeItem(SESSION_KEY)}catch(e){}
-  document.body.classList.add('auth-locked');
-  $('authGate').style.display='flex';
-  $('authUsername').value='';
-  $('authPassword').value='';
-  $('authConfirm').value='';
-  showMode(false);
- };
- // Keep the visible login state consistent if this browser session is signed out in another tab.
- window.addEventListener('storage',function(event){
-  if(event.key===SESSION_KEY&&!event.newValue){
-   document.body.classList.add('auth-locked');
-   $('authGate').style.display='flex';
-   $('authPassword').value='';
-   showMode(false);
+ supabaseClient.auth.onAuthStateChange(async(event)=>{
+  if(event==='SIGNED_OUT'){document.body.classList.add('auth-locked');$('authGate').style.display='flex';window.whimWorkspace=null;showMode(false)}
+  if(event==='PASSWORD_RECOVERY'){
+   $('authForm').style.display='none';$('resetPanel').style.display='block';$('authTitle').textContent='Choose a new password';$('authSubtitle').textContent='Enter and confirm your new password.';$('resetCodeWrap').style.display='block';$('resetCode').parentElement.style.display='none';$('resetNotice').textContent='Your recovery link is verified.';
   }
  });
- try{const session=localStorage.getItem(SESSION_KEY),users=readUsers();if(session&&users[session.toLowerCase()]){document.body.classList.remove('auth-locked');$('authGate').style.display='none'}else showMode(false)}catch(e){showMode(false)}
-})();
+ window.logoutWarehouseUser=async function(){if(!confirm('Log out of WHIM?'))return;await supabaseClient.auth.signOut()};
+ (async()=>{try{const {data,error}=await supabaseClient.auth.getSession();if(error)throw error;if(data.session?.user)await finishSignIn(data.session.user,'');else showMode(false)}catch(e){showMode(false);authMessage(e.message||'Unable to restore your secure session.')}})();
+);
 function showOwnerInfo(){
   const modal=document.getElementById('helpIssueModal');
   if(!modal){alert('OWNER INFORMATION\nAuthor: Infinity Cyber Technologies\nEmail: mboyanewtonny@gmail.com\nTel: +254740889001');return;}
