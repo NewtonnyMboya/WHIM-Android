@@ -70,3 +70,35 @@ await sync.save(currentInventoryState);
 ```
 
 Never put a Supabase service-role key in browser code. Only the public anon key belongs in the client; the edge function validates the signed-in user's membership.
+
+
+## WHIM company and staff client module
+
+The browser-facing company/account helper is available at `web/whim-company.js`. It accepts an initialized Supabase JS v2 client and exposes:
+- email sign-up, sign-in, and sign-out;
+- company creation and listing;
+- authorized staff directory, invitations, invitation acceptance, and access revocation.
+
+Example (load Supabase JS v2 and this module in the browser):
+
+```js
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const companies = window.createWhimCompanyClient(supabase);
+
+// After the user signs in:
+const company = await companies.createCompany("Example Company");
+const allCompanies = await companies.listCompanies();
+
+// Owner/admin workflows:
+const staff = await companies.listStaff(company.id);
+await companies.inviteStaff({
+  workspaceId: company.id,
+  email: "staff@example.com",
+  role: "staff",
+  redirectTo: "https://YOUR-APP-DOMAIN/invite"
+});
+```
+
+The company name is stored as the workspace/company record; staff accounts join that company workspace and share its inventory. A staff user may belong to more than one company. The browser must use only the Supabase publishable/anon key; never expose the service-role key.
+
+**Integration boundary:** this module and the secure Edge Function APIs are committed, but the legacy `app.html` / `index.html` bundles are still not wired to these helpers. Do not remove the legacy local sign-in or inventory save path until the UI integration has been completed and tested. Invite URLs must use an HTTPS redirect configured in Supabase Auth's allowed redirect URLs.
