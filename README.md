@@ -102,3 +102,9 @@ await companies.inviteStaff({
 The company name is stored as the workspace/company record; staff accounts join that company workspace and share its inventory. A staff user may belong to more than one company. The browser must use only the Supabase publishable/anon key; never expose the service-role key.
 
 **Application integration status:** the active `index.html` now includes Supabase company registration/sign-in, invitation acceptance from the secure `workspace_id` + `invite_token` URL, a company selector for users belonging to multiple companies, dynamic company identity, and an owner/admin Company & Staff dialog for listing members, sending invitations, and revoking access. The separate `web/whim-company.js` helper remains available for future app surfaces. The Android build workflow now copies the repository's current `index.html` into the extracted Android WebView assets before packaging; the desktop workflow already packages the root `index.html`. The alternate `app.html` file is retained as an untouched backup. Invite URLs must use an HTTPS redirect configured in Supabase Auth's allowed redirect URLs. Real invitation email delivery and multi-device staff acceptance still require end-to-end testing with real accounts.
+
+## WHIM staff role management
+
+The company client now exposes `setStaffRole({ workspaceId, userId, role })` for assigning `staff` or `admin` roles. The Edge Function enforces the authorization rules server-side: only the owner can grant administrator access or change an administrator's role; administrators can only change eligible members to staff; the owner and the caller's own role cannot be changed through this action. The membership table's RLS continues to block direct browser-side updates.
+
+This helper is available to the application integration, but a visible role-change control in the Company & Staff dialog and live role-change tests with owner/admin/staff accounts remain to be completed.
