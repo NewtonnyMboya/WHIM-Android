@@ -28,22 +28,33 @@
       {
         "from": "../index.html",
         "to": "app/index.html"
+      },
+      {
+        "from": "../web",
+        "to": "app/web"
       }
     ],
     "asar": true,
     "win": {
-      "target": ["nsis"]
+      "target": [
+        "nsis"
+      ]
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     },
     "mac": {
-      "target": ["dmg"],
+      "target": [
+        "dmg"
+      ],
       "category": "public.app-category.business"
     },
     "linux": {
-      "target": ["AppImage", "deb"],
+      "target": [
+        "AppImage",
+        "deb"
+      ],
       "category": "Office",
       "maintainer": "WHIM Team",
       "synopsis": "Warehouse inventory management"
