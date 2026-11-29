@@ -56,6 +56,25 @@ jobs:
           mkdir -p release
           cp "$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" release/whim-v2.3.1.apk
 
+      - name: Validate APK archive, package metadata and signature
+        run: |
+          set -euo pipefail
+          APK="release/whim-v2.3.1.apk"
+          test -s "$APK"
+          unzip -t "$APK"
+          BADGING="$(\$ANDROID_HOME/build-tools/35.0.0/aapt dump badging "$APK")"
+          printf '%s\n' "$BADGING"
+          echo "$BADGING" | grep -q "^package:"
+          MIN_SDK="$(echo "$BADGING" | sed -n "s/.*sdkVersion:'\\([0-9][0-9]*\\)'.*/\\1/p" | head -n1)"
+          test -n "$MIN_SDK"
+          if [ "$MIN_SDK" -gt 28 ]; then
+            echo "APK requires Android API $MIN_SDK; Android 9 is API 28." >&2
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          sha256sum "$APK"
+          ls -lh "$APK"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
