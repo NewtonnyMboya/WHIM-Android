@@ -62,7 +62,7 @@ jobs:
           APK="release/whim-v2.3.1.apk"
           test -s "$APK"
           unzip -t "$APK"
-          BADGING="$(\$ANDROID_HOME/build-tools/35.0.0/aapt dump badging "$APK")"
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
           printf '%s\n' "$BADGING"
           echo "$BADGING" | grep -q "^package:"
           MIN_SDK="$(echo "$BADGING" | sed -n "s/.*sdkVersion:'\\([0-9][0-9]*\\)'.*/\\1/p" | head -n1)"
